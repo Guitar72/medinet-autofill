@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Medinet
 // @namespace    http://tampermonkey.net/
-// @version      14.21
+// @version      14.22
 // @description  Nut Thao Tac Nhanh (KSK nguoi lon + Tre em duoi 6 tuoi + O to + Nguoi lai xe)
 // @author       Auto-generated
 // @match        https://quanlyskcd.medinet.org.vn/*
+// @match        https://his.benhvienbinhduong.org.vn/*
 // @icon         https://quanlyskcd.medinet.org.vn/favicon.ico
 // @run-at       document-idle
 // @grant        GM_setClipboard
@@ -13,42 +14,83 @@
 // @grant        GM_getValue
 // @grant        unsafeWindow
 // @require      https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js
+// @require      https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js
+// @require      https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js
+// @require      https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js
 // @updateURL    https://raw.githubusercontent.com/Guitar72/medinet-autofill/refs/heads/main/Medinet.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Guitar72/medinet-autofill/refs/heads/main/Medinet.user.js
 // @supportURL   https://zalo.me/0868919790
 // @homepageURL  https://medinetautofill.github.io
 // ==/UserScript==
-
 // ==Changelog==
-// 14.21 | 2026-10-01 | Chế độ hàng loạt: TẠM KHÓA vì chưa hoàn chỉnh - nút đổi tên "Chế độ hàng loạt (đang phát triển)", làm mờ, không bấm được; khi cần mở lại chỉ đổi BATCH_ENABLED = true
-// 14.20 | 2026-09-30 | CO DINH Ma may: luu MID ben vung (GM + localStorage), khong tinh lai moi lan; tu khoi phuc MID cu tu cache vi; sao luu Device Secret. Thuat toan van tay cu GIU NGUYEN de khong doi MID khach hien tai
-// 14.19 | 2026-09-30 | Chế độ hàng loạt: hộp thoại hiển thị phụ thu theo Medi (0.3 Medi/người khi Lưu tay, 0.5 Medi/người khi tự động Lưu) thay vì theo lượt — mức phí thực tế không đổi
-// 14.18 | 2026-09-30 | Chế độ hàng loạt: hộp thoại bắt đầu có 3 chế độ CHỌN 1 (không bật cùng lúc): "Bấm Lưu tay" (mặc định) • "Tự động bấm Lưu sau khi điền, dừng lại khi lỗi" (lưu lỗi/không xác nhận được thì dừng tại người đó) • "Tự động hàng loạt, bỏ qua lỗi" (lưu lỗi thì ghi log "Lỗi: chưa lưu được" rồi chạy tiếp người sau, bạn sửa tay sau khi chạy xong và xuất log Excel) • Thanh trạng thái hiện chế độ đang chạy; hộp thoại kết thúc nhắc số người cần sửa tay
-// 14.17 | 2026-09-30 | Chế độ hàng loạt: CHỈ CHUYỂN NGƯỜI KHI CHẮC CHẮN ĐÃ LƯU - sau khi bấm Lưu (tự bấm hoặc bấm tay) script chờ Medinet báo lưu thành công (thông báo/hộp thoại) và không có lỗi/ô chưa hợp lệ mới ghi "Thành công" và chuyển tiếp • Lưu chưa xác nhận được (lỗi validate, không thấy thông báo, trang tải lại): DỪNG tại người đó, hiện lý do trên thanh trạng thái, bạn sửa rồi bấm Lưu lại, hoặc bấm "Đã lưu — chuyển tiếp" nếu thấy Medinet đã lưu, hoặc "Bỏ qua người này" (log ghi "Lỗi: chưa lưu được") • Sửa lỗi điền lại + tính phí lặp mỗi ~2 giây trong lúc chờ Lưu (giờ có trạng thái riêng sau khi điền) • Không điền được ô nào thì không Lưu, bỏ qua người đó
-// 14.16 | 2026-09-30 | Chế độ hàng loạt: CHỐNG TRÙNG - dòng trùng CCCD trong file Excel chỉ xử lý 1 lần (các dòng sau ghi "Bỏ qua: trùng CCCD" trong log) • Nhớ người đã điền THÀNH CÔNG (lưu 7 ngày) để lần chạy sau/chạy lại cùng file tự bỏ qua, không điền lại và không tốn Medi; có ô tích để bỏ chức năng này và nút xóa danh sách đã điền • Đổi tên nút "Autofill Data XN" thành "Điền kết quả CLS", nút "Auto Search" thành "Chế độ hàng loạt"
-// 14.15 | 2026-09-30 | Khung "THONG TIN DOI TUONG KHAM" (Ho ten, CCCD, Ngay sinh, Gioi tinh) tren trang Kham can lam sang NGUOI CAO TUOI: CCCD doc NGAM qua iframe an trang Thong tin hanh chinh (khong chuyen tab; that bai 30s thi quay ve cach bam tab Ket luan), ghi nho theo cdId; ho ten/gioi tinh/nam sinh lay tu Excel theo CCCD, ngay sinh lay tu Medinet, canh bao do neu lech ten/nam sinh. Doc Excel THEO TIEU DE COT (doi cho/chen cot van dung, thieu cot se bao ro). Reset CCCD khi doi benh nhan (cdId). Bo cach bam tab Ket luan
-// 14.10 | 2026-09-29 | Sua loi Auto Search dung im o o Dinh danh ca nhan (0 thanh cong): them fullClick (pointerdown+mousedown+click) truoc khi go CCCD - o nay can duoc "bam vao" that su moi nhan gia tri qua script; xac nhan gia tri da vao o dung roi moi bam Enter + bam luon nut Xem (fullClick), phan biet ro loi "khong go duoc vao o" voi loi "go duoc nhung tim khong ra ket qua" de de chan doan
-// 14.9 | 2026-09-29 | Auto Search: cho ket qua tim kiem, gio BAT BUOC kiem tra dung so CCCD hien tren dong ket qua trung voi CCCD dang tim (khong chi thay-co-dong-la-vao) - tranh truong hop bam vao dong ket qua cu con sot lai cua nguoi truoc khi bang chua kip cap nhat
-// 14.8 | 2026-09-29 | Sua loi tu doc CCCD (Ket luan <-> Kham can lam sang) LAP LAI moi ~10-15s khong ngung do cache het han: gio CHI TU CHAY 1 LAN cho moi lan tai trang, cache giu nguyen suot vong doi trang (khong con het han), khong tu bam lai nua sau khi da thu (thanh cong hay that bai)
-// 14.7 | 2026-09-29 | Trang Kham can lam sang cua NGUOI CAO TUOI khong hien CCCD nen script khong doc duoc (loi "Khong doc duoc CCCD"). Tu dong xu ly ngam: khi phat hien thieu CCCD, tu bam sang tab Ket luan de doc CCCD roi tu bam quay lai Kham can lam sang, khong can nguoi dung thao tac. Ap dung cho ca nut Autofill Data XN, dien tu dong, va Auto Search
-// 14.6 | 2026-09-29 | Auto Search: khi tim khong ra ket qua (co the nguoi nhap lieu da xep benh nhan sang nhom tuoi con lai), TU DONG thu lai 1 lan o danh sach nhom doi dien truoc khi bo qua han, khong can nguoi dung tu kiem tra thu cong
-// 14.5 | 2026-09-29 | Auto Search: BO hop thoai hoi nhom tuoi - vi 1 file Excel co the lan lon ca 2 doi tuong, script TU DOC nam sinh tung dong (cot Tuoi) de xep dung nguoi vao dung link M3 hoac NCT, xep M3 chay truoc roi den NCT de han che chuyen trang qua lai. Dong khong xac dinh duoc nam sinh hoac <18 tuoi bi loai va ghi ro trong log xuat ra
-// 14.4 | 2026-09-29 | Auto Search: log Excel xuat ra gio GIONG HET file goc da upload (du cot, du dong, ke ca dong khong thuoc nhom da chon) + CHEN 1 cot "Ket qua" ngay truoc cot Ho ten: Thanh cong / Loi: <chi tiet ro> / Bo qua: khac nhom tuoi / Chua xu ly. Nut Dung Auto Search gio cung mo hop thoai ket qua (xuat duoc log) thay vi tat lang le
-// 14.3 | 2026-09-29 | Auto Search: ghi log tung benh nhan (thanh cong / bo qua kem ly do / thoi gian), nut "Xuat log Excel" ngay tren thanh trang thai (xuat duoc giua chung, khong can cho chay xong) va hop thoai ket qua sau khi chay xong danh sach
-// 14.2 | 2026-09-29 | Auto Search: BO doc nhom tuoi tu trang dang mo (de nham lan) - thay bang HOI NGUOI DUNG chon nhom "Nguoi 18-59 tuoi (M3)" / "Nguoi cao tuoi (M4)" NGAY khi bat dau, chon xong moi chon file Excel, xu ly het danh sach theo dung nhom da chon; chon file/nhom khac phai bam lai tu dau. Tu dong dieu huong den dung trang tim kiem cho nhom da chon (khong can nguoi dung tu mo truoc). Van doi chieu nam sinh trong Excel de canh bao neu co dong lech nhom
-// 14.1 | 2026-09-29 | Auto Search: dung nam sinh co san trong Excel (cot E) de xac dinh nhom tuoi thay vi giai ma CCCD (chinh xac hon); CHI xu ly cac dong dung nhom voi trang dang mo (M3 hoac NCT) - khong tu chuyen link giua 2 trang nua, ban tu mo dung trang truoc khi bam Auto Search; luon xoa trang o Dinh danh ca nhan (bo den + xoa) truoc khi dan CCCD moi, tranh dinh so cu
-// 14.0 | 2026-09-28 | THEM "Auto Search" (thu nghiem): tu doc CCCD tu Excel, tu mo trang tim kiem M3 (18-59t) / NCT (>=60t theo CCCD), tu bam Xem, mo Chinh sua, vao Kham can lam sang, tu dien, roi DUNG lai cho ban bam Luu (mac dinh) hoac TU bam Luu (tuy chon, canh bao ro). Sau khi xong 1 nguoi tu chuyen sang nguoi tiep theo trong Excel. Phu thu: +30 luot/benh nhan (chi tu tim, tu Luu tay) hoac +50 luot/benh nhan (tu tim VA tu Luu), cong voi so o dien nhu binh thuong. Nut noi rieng "Auto Search". CANH BAO: tinh nang moi, hay thu vai benh nhan voi tu Luu TAT truoc khi dung that
-// 13.4 | 2026-09-28 | Sửa số dư Medi hiển thị sai/nhảy lên xuống sau khi load trang & điền tự động: số dư nay = số dư đã trừ chính thức (Worker) − lượt chưa/đang gửi trừ (lưu bền qua F5), không còn cộng dồn 2 lần với live_clicks • Heartbeat không còn gửi số lượt cũ sau khi đã trừ • Bỏ qua token cũ đến muộn • Điền tự động chờ ví xác thực xong mới chạy (không hiện nhầm popup hết Medi)
-// 13.3 | 2026-09-28 | Đổi cơ chế tính Medi: MỖI LẦN bấm điền (bấm tay, Excel, điền tự động...) đều tính 1 lượt cho MỖI ô điền / mỗi mục tích, kể cả ô đã có sẵn đúng dữ liệu (ghi đè trùng vẫn tính). Ô đã đúng thì không click lại (tránh bỏ tích), chỉ tính phí • Các trang Trẻ <6 tuổi tự chạy nền vẫn giữ chống trừ trùng khi F5
-// 13.2 | 2026-09-28 | Đổi tên nút nổi thành "Autofill Data XN" • Chuột phải nút này thêm tùy chọn "Điền tự động sau khi load trang xong" (mặc định TẮT): bật lên thì mỗi lần mở trang Cận lâm sàng sẽ tự đọc Excel mới nhất, điền và hiện thông báo, không cần bấm nút
-// 13.1 | 2026-09-28 | Thêm nút nổi "Điền Excel" trên trang Cận lâm sàng: bấm 1 lần là tự đọc file Excel mới nhất và điền • Chuột phải vào mục "Upload Excel..." (hoặc vào nút nổi) để bật/tắt, mặc định BẬT
-// 13.0 | 2026-09-28 | Upload Excel CLS: mỗi lần điền đọc lại file Excel MỚI NHẤT từ ổ đĩa (không còn dùng bản cũ đã tải) • Hematocrit làm tròn 2 chữ số thập phân (0,407 → 0,41)
-// 12.9 | 2026-09-28 | Sửa Upload Excel CLS: trang có 2 nhóm Nitrit (1 nhóm bị khoá) nên script click nhầm nhóm - nay chỉ chọn nhóm đang hoạt động và hiển thị
-// 12.8 | 2026-09-28 | Sửa Upload Excel CLS: ô Nitrit không chọn được Dương Tính (radio không ăn click) - dùng click đầy đủ + thử lại, và báo lệch nếu Nitrit trên trang không khớp Excel
-// 12.7 | 2026-09-28 | Upload Excel CLS: tự đọc lại giá trị sau khi điền, báo ô nào lệch so với Excel (vd bị làm tròn)
-// 12.6 | 2026-09-28 | Sửa Upload Excel Cận lâm sàng: đổi dấu chấm thập phân thành dấu phẩy (4.78 không còn bị điền thành 478)
+// 14.22 | 2026-11-30 | Mục PDF/Ảnh dùng cùng bảng so sánh và thông báo "Đã điền N ô" như mục Text; đơn vị trong cột kết quả gốc hiện đúng chữ hoa/thường như bản gốc (g/dL, 10^9/L, µmol/L)
+// ===== Copy kết quả XN dạng Text (nút ở mép phải thanh tab HIS) =====
 (function() {
   "use strict";
+  var BTN_CLASS = "mt-copy-xn-li";
+  function norm(s) { return (s || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim(); }
+  function toast(msg, ok) {
+    var d = document.createElement("div");
+    d.textContent = msg;
+    d.style.cssText = "position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:2147483647;" +
+      "padding:10px 18px;border-radius:6px;color:#fff;font:600 14px Arial,sans-serif;" +
+      "box-shadow:0 2px 10px rgba(0,0,0,.3);background:" + (ok ? "#2e7d32" : "#c62828");
+    document.body.appendChild(d);
+    setTimeout(function() { d.remove(); }, 2500);
+  }
+  function visible(el) { return !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length)); }
+  function getResultText() {
+    var roots = Array.prototype.slice.call(document.querySelectorAll("app-subclinical-result-detail"));
+    var root = roots.filter(visible)[0] || roots[0];
+    if (!root) return "";
+    var lines = [];
+    root.querySelectorAll("tbody tr").forEach(function(tr) {
+      var tds = tr.querySelectorAll(":scope > td");
+      if (!tds.length) return;
+      var wide = tr.querySelector(':scope > td[colspan="7"]');
+      if (wide) { var t = norm(wide.textContent); if (t) lines.push(t); return; }
+      var cells = [];
+      for (var i = 1; i < tds.length; i++) cells.push(norm(tds[i].textContent));
+      if (cells.some(Boolean)) lines.push(cells.join("\t"));
+    });
+    return lines.join("\n");
+  }
+  function copyText(text) {
+    if (typeof GM_setClipboard === "function") { GM_setClipboard(text, "text"); return Promise.resolve(); }
+    return navigator.clipboard.writeText(text);
+  }
+  function onClick(e) {
+    e.preventDefault(); e.stopPropagation();
+    var text = getResultText();
+    if (!text) { toast("Không thấy bảng kết quả. Mở tab \"KQ chỉ định\" và chọn phiếu XN trước.", false); return; }
+    var n = text.split("\n").length;
+    copyText(text).then(function() { toast("Đã copy kết quả XN (" + n + " dòng)", true); },
+      function() { toast("Copy thất bại", false); });
+  }
+  function inject() {
+    var tab = document.querySelector('a[href="#subclinical_result"]');
+    if (!tab) return;
+    var ul = tab.closest("ul.nav-tabs");
+    if (!ul || ul.querySelector("." + BTN_CLASS)) return;
+    var li = document.createElement("li");
+    li.className = BTN_CLASS;
+    li.style.cssText = "float:right;margin-right:8px;list-style:none;";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Copy kết quả dạng Text";
+    btn.style.cssText = "padding:5px 12px;border:1px solid #1565c0;border-radius:4px;background:#1976d2;" +
+      "color:#fff;font:600 13px Arial,sans-serif;cursor:pointer;";
+    btn.addEventListener("click", onClick);
+    li.appendChild(btn);
+    ul.appendChild(li);
+  }
+  setInterval(inject, 1000);
+})();
+
+
+(function() {
+  "use strict";
+  if (location.hostname !== "quanlyskcd.medinet.org.vn") return;
   if (window.name === "_mtt_cccd_frame") {
     (function() {
       var t0 = Date.now(), lastClick = 0, clicks = 0;
@@ -2924,15 +2966,15 @@
       xlsShowChoiceModal(null);
     });
   }
-  var XLS_FLOAT_KEY = "_mtt_xls_float_on";
+  var XLS_FLOAT_KEY = "_mtt_xls_float_on_v2";
   var XLS_FLOAT_ID = "_mtt_xls_float";
   var XLS_FLOAT_CTX_ID = "_mtt_xls_ctx";
   var XLS_AUTO_KEY = "_mtt_xls_auto_on";
   function xlsFloatEnabled() {
     try {
-      return GM_getValue(XLS_FLOAT_KEY, true) !== false;
+      return GM_getValue(XLS_FLOAT_KEY, false) === true;
     } catch (e) {
-      return true;
+      return false;
     }
   }
   function xlsSetFloatEnabled(v) {
@@ -3002,7 +3044,7 @@
       btn = document.createElement("button");
       btn.id = XLS_FLOAT_ID;
       btn.type = "button";
-      btn.textContent = "📊 Điền kết quả CLS";
+      btn.textContent = "📊 Điền kết quả CLS từ Excel";
       btn.title = "Bấm: đọc file Excel mới nhất và điền theo CCCD • Chuột phải: tùy chọn (nút nổi / điền tự động khi load trang)";
       Object.assign(btn.style, {
         position: "fixed",
@@ -3149,20 +3191,20 @@
       return;
     }
     if (typeof _pageWin.showOpenFilePicker !== "function" || !_pageWin.indexedDB) {
-      showToast("⚠ Trình duyệt không hỗ trợ điền tự động - hãy bấm nút Điền kết quả CLS", "warn");
+      showToast("⚠ Trình duyệt không hỗ trợ điền tự động - hãy vào Thao tác nhanh → Điền kết quả CLS từ Excel", "warn");
       return;
     }
     xlsAutoBusy = true;
     xlsIdbGet("file").then(function(h) {
       if (!h) {
-        showToast("⚠ Điền tự động: chưa chọn file Excel - bấm nút Điền kết quả CLS để chọn file 1 lần", "warn");
+        showToast("⚠ Điền tự động: chưa chọn file Excel - vào Thao tác nhanh → Điền kết quả CLS từ Excel để chọn file 1 lần", "warn");
         return null;
       }
       return h.queryPermission({
         mode: "read"
       }).then(function(p) {
         if (p !== "granted") {
-          showToast("⚠ Điền tự động: cần cấp quyền đọc file Excel - bấm nút Điền kết quả CLS 1 lần (sau đó các trang sau sẽ tự điền)", "warn");
+          showToast("⚠ Điền tự động: cần cấp quyền đọc file Excel - vào Thao tác nhanh → Điền kết quả CLS từ Excel 1 lần (sau đó các trang sau sẽ tự điền)", "warn");
           return null;
         }
         return h.getFile().then(function(file) {
@@ -3288,7 +3330,7 @@
       body.textContent = failed ? "Không đọc được CCCD từ trang Thông tin hành chính — tải lại trang (F5) để thử lại." : "Đang đọc CCCD của đối tượng…";
     } else if (!ident) {
       body.style.cssText += "font-size:13px;color:#b45309;";
-      body.textContent = "CCCD " + cccd + " — chưa có dữ liệu Excel. Bấm nút \"Điền kết quả CLS\" để chọn file Excel 1 lần.";
+      body.textContent = "CCCD " + cccd + " — chưa có dữ liệu Excel. Vào Thao tác nhanh → \"Điền kết quả CLS từ Excel\" để chọn file Excel 1 lần.";
     } else if (!rec) {
       body.style.cssText += "font-size:13px;color:#dc2626;font-weight:600;";
       body.textContent = "CCCD " + cccd + " không có trong file Excel" + (ident.file ? " (" + ident.file + ")" : "");
@@ -3347,1181 +3389,6 @@
     xlsIdentRender(panel, sig, cccd, rec, ident, pinfo, _xlsFrameFailed && !cccd);
   }
   setInterval(xlsIdentTick, 800);
-  var BATCH_KEY = "_mtt_batch_state_v1";
-  var BATCH_SURCHARGE_MANUAL = 30;
-  var BATCH_SURCHARGE_AUTO = 50;
-  var BATCH_M3_URL = "https://quanlyskcd.medinet.org.vn/app/main/dynamicreport/report/viewer-utility/KSKDK_DanhSach_KSK_M13";
-  var BATCH_NCT_URL = "https://quanlyskcd.medinet.org.vn/app/main/dynamicreport/report/viewer-utility/KSKDK_DanhSach_KSK_NguoiCaoTuoi_Report";
-  var BATCH_PHASE_TIMEOUT = 35e3;
-  var BATCH_DONE_KEY = "_mtt_batch_done_v1";
-  var BATCH_DONE_TTL = 7 * 864e5;
-  function batchDoneRead() {
-    try {
-      var m = JSON.parse(GM_getValue(BATCH_DONE_KEY, "{}") || "{}");
-      var now = Date.now(), out = {};
-      Object.keys(m).forEach(function(k) {
-        if (now - m[k] < BATCH_DONE_TTL) out[k] = m[k];
-      });
-      return out;
-    } catch (e) {
-      return {};
-    }
-  }
-  function batchDoneMark(cccd) {
-    try {
-      var m = batchDoneRead();
-      m[cccd] = Date.now();
-      GM_setValue(BATCH_DONE_KEY, JSON.stringify(m));
-    } catch (e) {}
-  }
-  function batchDoneClear() {
-    try {
-      GM_setValue(BATCH_DONE_KEY, "{}");
-    } catch (e) {}
-  }
-  function batchFmtStamp(ms) {
-    var d = new Date(ms);
-    function p(n) {
-      return (n < 10 ? "0" : "") + n;
-    }
-    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
-  }
-  var batchTicking = false;
-  var batchManualHooked = false;
-  function batchGetState() {
-    try {
-      var v = GM_getValue(BATCH_KEY, null);
-      return v ? JSON.parse(v) : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  function batchSetState(st) {
-    try {
-      GM_setValue(BATCH_KEY, st ? JSON.stringify(st) : "");
-    } catch (e) {}
-  }
-  function batchClearState() {
-    batchSetState(null);
-  }
-  function batchAgeGroupFromCccd(cccd) {
-    if (!/^\d{12}$/.test(cccd)) return null;
-    var centuryCode = parseInt(cccd[3], 10);
-    var centuryBase = [ 1900, 1900, 2e3, 2e3, 2100, 2100, 2200, 2200 ][centuryCode];
-    if (!centuryBase) return null;
-    var birthYear = centuryBase + parseInt(cccd.substr(4, 2), 10);
-    return batchAgeGroupFromYear(birthYear);
-  }
-  function batchAgeGroupFromYear(birthYear) {
-    if (!birthYear) return null;
-    var age = (new Date).getFullYear() - birthYear;
-    if (age >= 18 && age <= 59) return "m3";
-    if (age >= 60) return "nct";
-    return null;
-  }
-  function batchAgeGroupFromRow(row) {
-    return batchAgeGroupFromYear(row.birthYear) || batchAgeGroupFromCccd(row.cccd);
-  }
-  function batchIsBusyPage() {
-    var sels = [ ".dx-loadpanel:not(.dx-state-invisible)", ".dx-overlay-loading-indicator", ".dx-loadindicator", 'ngx-loading-bar .bar:not([style*="width: 0"])' ];
-    for (var i = 0; i < sels.length; i++) if (document.querySelector(sels[i])) return true;
-    return false;
-  }
-  function batchWaitFor(find, timeoutMs) {
-    timeoutMs = timeoutMs || BATCH_PHASE_TIMEOUT;
-    return new Promise(function(resolve) {
-      var start = Date.now(), stableSince = 0;
-      (function poll() {
-        var el = null;
-        try {
-          el = find();
-        } catch (e) {}
-        var busy = batchIsBusyPage();
-        if (el && !busy) {
-          if (!stableSince) stableSince = Date.now();
-          if (Date.now() - stableSince > 450) {
-            resolve(el);
-            return;
-          }
-        } else {
-          stableSince = 0;
-        }
-        if (Date.now() - start > timeoutMs) {
-          resolve(null);
-          return;
-        }
-        setTimeout(poll, 250);
-      })();
-    });
-  }
-  function batchFindXemBtn() {
-    var btns = document.querySelectorAll("dx-button");
-    for (var i = 0; i < btns.length; i++) {
-      var t = (btns[i].querySelector(".dx-button-text") || btns[i]).textContent.trim();
-      if (t === "Xem") return btns[i];
-    }
-    return null;
-  }
-  function batchFindCccdInput() {
-    return document.querySelector('input[name="KSKDK_DinhDanhCaNhan"]');
-  }
-  function batchSetCccdInput(inp, val) {
-    fullClick(inp);
-    inp.focus({
-      preventScroll: true
-    });
-    try {
-      inp.setSelectionRange(0, inp.value.length);
-    } catch (e) {}
-    nativeSetter.call(inp, "");
-    inp.dispatchEvent(new Event("input", {
-      bubbles: true
-    }));
-    nativeSetter.call(inp, val);
-    inp.dispatchEvent(new Event("input", {
-      bubbles: true
-    }));
-    inp.dispatchEvent(new Event("change", {
-      bubbles: true
-    }));
-  }
-  function batchFindResultRow(expectedCccd) {
-    var rv = document.querySelector(".dx-datagrid-rowsview .dx-scrollable-content .dx-datagrid-content") || document.querySelector(".dx-datagrid-rowsview .dx-datagrid-content");
-    if (!rv) return null;
-    var row = rv.querySelector('tr.dx-data-row[aria-rowindex="1"]');
-    if (!row) return null;
-    if (row.querySelector(".dx-datagrid-nodata") || !row.cells || row.cells.length < 3) return null;
-    if (expectedCccd && (row.textContent || "").indexOf(expectedCccd) === -1) return null;
-    return row;
-  }
-  function batchFindM3EditLink(row) {
-    return row.querySelector("a i.fa-pen") ? row.querySelector("a i.fa-pen").closest("a") : null;
-  }
-  function batchFindNctCogBtn(row) {
-    var b = row.querySelector(".dropdown-toggle.btn");
-    return b || (row.querySelector("i.fa-cog") ? row.querySelector("i.fa-cog").closest("button") : null);
-  }
-  function batchFindDropdownEditLink() {
-    var links = document.querySelectorAll(".dropdown-menu.show a, ul.dropdown-menu a");
-    for (var i = 0; i < links.length; i++) if (/Chỉnh sửa/i.test(links[i].textContent)) return links[i];
-    return null;
-  }
-  function batchFindTreeItem(itemId) {
-    return document.querySelector('li[data-item-id="' + itemId + '"]');
-  }
-  function batchSearchUrl(group) {
-    return group === "nct" ? BATCH_NCT_URL : BATCH_M3_URL;
-  }
-  function batchClsItemId(group) {
-    return group === "nct" ? "KNCT_PhieuCLS_CanLamSang" : "KSKDK_Phieu_CanLamSang";
-  }
-  function batchStatusUpdate(text) {
-    var bar = document.getElementById("_mtt_batch_bar");
-    if (bar) bar.querySelector("._mtt_batch_text").textContent = text;
-  }
-  function batchShowBar(st) {
-    var ID = "_mtt_batch_bar";
-    var bar = document.getElementById(ID);
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.id = ID;
-      Object.assign(bar.style, {
-        position: "fixed",
-        left: "0",
-        right: "0",
-        bottom: "0",
-        zIndex: "2147483002",
-        background: "#0f172a",
-        color: "#fff",
-        padding: "10px 16px",
-        display: "flex",
-        alignItems: "center",
-        gap: "14px",
-        fontFamily: "Segoe UI, Arial, sans-serif",
-        fontSize: "13px"
-      });
-      var txt = document.createElement("div");
-      txt.className = "_mtt_batch_text";
-      txt.style.flex = "1";
-      bar.appendChild(txt);
-      var skipBtn = document.createElement("button");
-      skipBtn.textContent = "Bỏ qua người này";
-      Object.assign(skipBtn.style, {
-        padding: "6px 12px",
-        border: "none",
-        borderRadius: "6px",
-        background: "#f59e0b",
-        color: "#111",
-        fontWeight: "700",
-        cursor: "pointer"
-      });
-      skipBtn.addEventListener("click", function() {
-        batchSkipCurrent("người dùng bỏ qua");
-      });
-      var okBtn = document.createElement("button");
-      okBtn.className = "_mtt_batch_confirm";
-      okBtn.textContent = "✔ Đã lưu — chuyển tiếp";
-      Object.assign(okBtn.style, {
-        display: "none",
-        padding: "6px 12px",
-        border: "none",
-        borderRadius: "6px",
-        background: "#16a34a",
-        color: "#fff",
-        fontWeight: "700",
-        cursor: "pointer"
-      });
-      okBtn.addEventListener("click", function() {
-        var cur = batchGetState();
-        if (!cur || !cur.active || cur.phase !== "await_save") return;
-        if (!window.confirm("Chỉ bấm OK nếu bạn đã thấy Medinet báo LƯU THÀNH CÔNG cho người này.\nChuyển sang người tiếp theo?")) return;
-        cur.stats.done++;
-        batchLogRow(cur, "Thành công", "người dùng xác nhận đã lưu");
-        batchAdvance(cur);
-      });
-      bar.appendChild(okBtn);
-      bar.appendChild(skipBtn);
-      var logBtn = document.createElement("button");
-      logBtn.textContent = "⬇ Xuất log Excel";
-      Object.assign(logBtn.style, {
-        padding: "6px 12px",
-        border: "none",
-        borderRadius: "6px",
-        background: "#0ea5e9",
-        color: "#fff",
-        fontWeight: "700",
-        cursor: "pointer"
-      });
-      logBtn.addEventListener("click", function() {
-        var cur = batchGetState();
-        if (cur) batchExportLog(cur);
-      });
-      bar.appendChild(logBtn);
-      var stopBtn = document.createElement("button");
-      stopBtn.textContent = "⏹ Dừng Chế độ hàng loạt";
-      Object.assign(stopBtn.style, {
-        padding: "6px 12px",
-        border: "none",
-        borderRadius: "6px",
-        background: "#dc2626",
-        color: "#fff",
-        fontWeight: "700",
-        cursor: "pointer"
-      });
-      stopBtn.addEventListener("click", batchStop);
-      bar.appendChild(stopBtn);
-      document.body.appendChild(bar);
-    }
-    var n = st.queue.length;
-    bar.querySelector("._mtt_batch_text").textContent = "🔎 Chế độ hàng loạt: bệnh nhân " + (st.idx + 1) + "/" + n + (st.queue[st.idx] ? " — " + st.queue[st.idx].cccd : "") + " — đã xong " + st.stats.done + ", bỏ qua " + st.stats.skip + " [" + batchModeLabel(st) + "]" + (st.msg ? " — " + st.msg : "");
-    var cbtn = bar.querySelector("._mtt_batch_confirm");
-    if (cbtn) cbtn.style.display = st.phase === "await_save" ? "" : "none";
-  }
-  function batchHideBar() {
-    var bar = document.getElementById("_mtt_batch_bar");
-    if (bar) bar.remove();
-  }
-  function batchStop() {
-    var st = batchGetState();
-    if (!st) return;
-    st.active = false;
-    batchSetState(st);
-    showToast("⏹ Đã dừng Chế độ hàng loạt", "warn");
-    batchFinish(st);
-  }
-  function batchFinish(st) {
-    batchHideBar();
-    showToast("✅ Chế độ hàng loạt xong: " + st.stats.done + " người, bỏ qua " + st.stats.skip, "success");
-    var ID = "_mtt_batch_done_modal";
-    var old = document.getElementById(ID);
-    if (old) old.remove();
-    var overlay = document.createElement("div");
-    overlay.id = ID;
-    Object.assign(overlay.style, {
-      position: "fixed",
-      inset: "0",
-      background: "rgba(0,0,0,0.45)",
-      zIndex: "2147483003",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center"
-    });
-    var card = document.createElement("div");
-    Object.assign(card.style, {
-      background: "#fff",
-      borderRadius: "10px",
-      padding: "18px",
-      width: "380px",
-      maxWidth: "92vw",
-      fontFamily: "Segoe UI, Arial, sans-serif",
-      boxShadow: "0 10px 30px rgba(0,0,0,0.3)"
-    });
-    var title = document.createElement("div");
-    title.textContent = "✅ Chế độ hàng loạt đã chạy xong";
-    title.style.cssText = "font-size:15px;font-weight:700;color:#0f766e;margin-bottom:8px;";
-    card.appendChild(title);
-    var info = document.createElement("div");
-    info.textContent = "Thành công: " + st.stats.done + " — Bỏ qua: " + st.stats.skip + (st.stats.skipList.length ? "\n" + st.stats.skipList.slice(0, 6).join("\n") + (st.stats.skipList.length > 6 ? "\n…" : "") : "");
-    if (batchModeOf(st) === "auto_skip" && st.stats.skip > 0) info.textContent += "\n\n⚠ Có " + st.stats.skip + " người chưa lưu/bị lỗi — xuất log Excel, lọc cột \"Kết quả\" bắt đầu bằng \"Lỗi\" rồi sửa tay.";
-    info.style.cssText = "font-size:12px;color:#333;margin-bottom:14px;line-height:1.6;white-space:pre-line;max-height:220px;overflow:auto;";
-    card.appendChild(info);
-    function mkBtn(text, bg, color, onClick) {
-      var b = document.createElement("button");
-      b.textContent = text;
-      Object.assign(b.style, {
-        display: "block",
-        width: "100%",
-        padding: "10px",
-        margin: "8px 0 0",
-        border: "none",
-        borderRadius: "6px",
-        background: bg,
-        color: color,
-        fontSize: "13px",
-        fontWeight: "700",
-        cursor: "pointer"
-      });
-      b.addEventListener("click", function(e) {
-        e.preventDefault();
-        onClick();
-      });
-      return b;
-    }
-    card.appendChild(mkBtn("⬇ Xuất log Excel", "#0ea5e9", "#fff", function() {
-      batchExportLog(st);
-    }));
-    card.appendChild(mkBtn("Đóng", "#e5e7eb", "#111", function() {
-      overlay.remove();
-      batchClearState();
-    }));
-    overlay.appendChild(card);
-    document.body.appendChild(overlay);
-  }
-  function batchNowStr() {
-    var d = new Date;
-    function p2(n) {
-      return (n < 10 ? "0" : "") + n;
-    }
-    return p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
-  }
-  var BATCH_SAVE_WAIT_AUTO = 20e3;
-  var BATCH_SAVE_WAIT_MANUAL = 45e3;
-  var BATCH_TOAST_SEL = '.ngx-toastr, .toast, .toast-success, .toast-error, .toast-warning, .dx-toast-content, .dx-toast-message, .swal2-popup, .alert, .notyf__toast, .mat-snack-bar-container, .mat-mdc-snack-bar-container, .Toastify__toast, .noty_bar, .dx-popup-visible .dx-popup-content, .modal.show .modal-body, [role="alert"]';
-  var BATCH_INVALID_SEL = ".dx-invalid, .dx-validationsummary-item, .is-invalid";
-  var BATCH_OK_RE = /thành công|đã lưu|lưu xong/i;
-  var BATCH_ERR_RE = /lỗi|thất bại|không thành công|chưa thành công|không thể|không hợp lệ|bắt buộc|chưa nhập|trùng|error|failed/i;
-  var BATCH_YES_RE = /^(Đồng ý|OK|Có|Xác nhận)$/i;
-  var BATCH_NO_RE = /^(Hủy|Huỷ|Không|Đóng|Bỏ qua|Cancel)$/i;
-  var batchOpBusy = false;
-  function batchModeOf(st) {
-    return st.mode || (st.autoSave ? "auto_stop" : "manual");
-  }
-  function batchModeLabel(st) {
-    var m = batchModeOf(st);
-    return m === "auto_skip" ? "tự động, bỏ qua lỗi" : m === "auto_stop" ? "tự động Lưu, dừng khi lỗi" : "Lưu tay";
-  }
-  function batchTxt(el) {
-    return (el.textContent || "").replace(/\s+/g, " ").trim();
-  }
-  function batchDialogBox(el) {
-    return el.closest(".dx-popup-wrapper, .modal.show, .swal2-popup");
-  }
-  function batchIsConfirmBox(box) {
-    if (!box) return false;
-    var yes = false, no = false;
-    box.querySelectorAll("button").forEach(function(b) {
-      var t = (b.textContent || "").trim();
-      if (BATCH_YES_RE.test(t)) yes = true;
-      if (BATCH_NO_RE.test(t)) no = true;
-    });
-    return yes && no;
-  }
-  function batchSaveSnap() {
-    var m = new Map;
-    document.querySelectorAll(BATCH_TOAST_SEL).forEach(function(el) {
-      m.set(el, batchTxt(el));
-    });
-    return {
-      toasts: m,
-      invalid: document.querySelectorAll(BATCH_INVALID_SEL).length
-    };
-  }
-  function batchSaveScan(snap) {
-    var res = {
-      ok: false,
-      err: ""
-    };
-    document.querySelectorAll(BATCH_TOAST_SEL).forEach(function(el) {
-      if (el.closest("#_medinet_toast, #_mtt_batch_bar, #_mtt_batch_modal")) return;
-      var t = batchTxt(el);
-      if (!t || t.length > 500 || snap.toasts.get(el) === t) return;
-      var r = el.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      if (batchIsConfirmBox(batchDialogBox(el))) return;
-      var isErr = BATCH_ERR_RE.test(t) || !!el.closest(".toast-error, .dx-toast-error, .alert-danger") || !!el.querySelector(".swal2-icon-error");
-      var isOk = BATCH_OK_RE.test(t) || !!el.closest(".toast-success, .dx-toast-success, .alert-success") || !!el.querySelector(".swal2-icon-success");
-      if (isErr) {
-        if (!res.err) res.err = t;
-      } else if (isOk) res.ok = true;
-    });
-    if (!res.err && document.querySelectorAll(BATCH_INVALID_SEL).length > snap.invalid) res.err = "có ô dữ liệu chưa hợp lệ";
-    return res;
-  }
-  function batchWatchSave(auto, onResult) {
-    var snap = batchSaveSnap();
-    var t0 = Date.now(), wait = auto ? BATCH_SAVE_WAIT_AUTO : BATCH_SAVE_WAIT_MANUAL;
-    var clicked = [], okAt = 0, finished = false;
-    function finish(ok, detail) {
-      if (finished) return;
-      finished = true;
-      onResult(ok, detail);
-    }
-    if (auto) {
-      var btns = findToolbarSaveButtons();
-      if (!btns.length) {
-        finish(false, "không tìm thấy nút Lưu thay đổi");
-        return;
-      }
-      pointerClick(btns[0]);
-    }
-    (function poll() {
-      if (finished) return;
-      var sc = batchSaveScan(snap);
-      if (sc.err) {
-        finish(false, sc.err);
-        return;
-      }
-      if (sc.ok) {
-        if (!okAt) okAt = Date.now();
-        if (Date.now() - okAt >= 800) {
-          finish(true, "");
-          return;
-        }
-      }
-      if (auto) {
-        Array.prototype.slice.call(document.querySelectorAll(".dx-popup-visible button, .modal.show button")).forEach(function(b) {
-          if (clicked.indexOf(b) !== -1) return;
-          if (!BATCH_YES_RE.test((b.textContent || "").trim())) return;
-          var box = batchDialogBox(b);
-          if (box && !batchIsConfirmBox(box) && BATCH_ERR_RE.test(batchTxt(box))) return;
-          clicked.push(b);
-          pointerClick(b);
-        });
-      }
-      if (!okAt && Date.now() - t0 > wait) {
-        finish(false, "không thấy thông báo lưu thành công sau " + Math.round(wait / 1e3) + " giây");
-        return;
-      }
-      setTimeout(poll, 250);
-    })();
-  }
-  function batchSaveRun(st, auto) {
-    var idx0 = st.idx;
-    batchOpBusy = true;
-    st.phase = "saving";
-    st.msg = "💾 Đang chờ Medinet xác nhận đã lưu…";
-    batchSetState(st);
-    batchWatchSave(auto, function(ok, detail) {
-      batchOpBusy = false;
-      var cur = batchGetState();
-      if (!cur || !cur.active || cur.idx !== idx0) return;
-      if (ok) {
-        cur.stats.done++;
-        batchLogRow(cur, "Thành công", "");
-        showToast("💾 Medinet xác nhận đã lưu — chuyển sang người tiếp theo", "success");
-        batchAdvance(cur);
-      } else if (batchModeOf(cur) === "auto_skip") {
-        showToast("⚠ Chưa lưu được (" + detail + ") — bỏ qua, chạy người tiếp theo", "warn");
-        console.warn("[MTT] Bỏ qua do chưa xác nhận lưu:", detail);
-        batchSkipCurrent("chưa lưu được: " + detail);
-      } else {
-        cur.phase = "await_save";
-        cur.lastSaveErr = detail;
-        cur.msg = "⚠ Chưa lưu được (" + detail + ") — KHÔNG tự chuyển. Sửa rồi bấm \"Lưu thay đổi\" lại; nếu bạn thấy Medinet đã lưu thì bấm \"Đã lưu — chuyển tiếp\".";
-        batchSetState(cur);
-        batchHookManualSave(cur);
-        showToast("⚠ Chưa xác nhận được lưu: " + detail, "warn");
-        console.warn("[MTT] Chưa xác nhận lưu:", detail);
-      }
-    });
-  }
-  function batchLogRow(st, status, reason) {
-    if (!st.stats.log) st.stats.log = [];
-    var row = st.queue[st.idx];
-    st.stats.log.push({
-      cccd: row.cccd,
-      name: row.name || "",
-      status: status,
-      reason: reason || "",
-      time: batchNowStr()
-    });
-    if (status === "Thành công") batchDoneMark(row.cccd);
-  }
-  function batchSkipCurrent(reason) {
-    var st = batchGetState();
-    if (!st || !st.active) return;
-    var why = reason, status = reason === "người dùng bỏ qua" ? "Bỏ qua" : "Lỗi";
-    if (st.lastSaveErr && reason === "người dùng bỏ qua") {
-      why = "chưa lưu được: " + st.lastSaveErr;
-      status = "Lỗi";
-    }
-    st.stats.skip++;
-    st.stats.skipList.push(st.queue[st.idx].cccd + ": " + why);
-    batchLogRow(st, status, why);
-    batchAdvance(st);
-  }
-  function batchStatusMap(st) {
-    var map = {};
-    (st.stats.log || []).forEach(function(e) {
-      map[xlsNormCccd(e.cccd)] = {
-        status: e.status,
-        reason: e.reason
-      };
-    });
-    (st.queue || []).forEach(function(q, i) {
-      var k = xlsNormCccd(q.cccd);
-      if (!map[k] && i >= st.idx) map[k] = {
-        status: "Chưa xử lý",
-        reason: ""
-      };
-    });
-    (st.excluded || []).forEach(function(e) {
-      var k = xlsNormCccd(e.cccd);
-      if (!map[k]) map[k] = {
-        status: "Bỏ qua",
-        reason: e.reason
-      };
-    });
-    return map;
-  }
-  function batchExportLog(st) {
-    if (typeof XLSX === "undefined") {
-      showToast("❌ Chưa tải được thư viện xuất Excel", "error");
-      return;
-    }
-    var map = batchStatusMap(st);
-    var wb = XLSX.utils.book_new(), ws;
-    if (st.originalAoa && st.originalAoa.length) {
-      var out = st.originalAoa.map(function(row) {
-        return row.slice();
-      });
-      out[0].splice(2, 0, "Kết quả");
-      if (out[1]) out[1].splice(2, 0, "");
-      var seenX = {};
-      for (var i = 2; i < out.length; i++) {
-        var cccd = xlsNormCccd(out[i][1]);
-        var m = cccd ? map[cccd] : null;
-        var text = m ? m.reason ? m.status + ": " + m.reason : m.status : "";
-        if (cccd) {
-          if (seenX[cccd]) text = "Bỏ qua: trùng CCCD với dòng phía trên";
-          seenX[cccd] = true;
-        }
-        out[i].splice(2, 0, text);
-      }
-      ws = XLSX.utils.aoa_to_sheet(out);
-    } else {
-      var aoa2 = [ [ "STT", "CCCD", "Kết quả", "Họ tên", "Giờ" ] ];
-      Object.keys(map).forEach(function(k, i) {
-        aoa2.push([ i + 1, k, map[k].reason ? map[k].status + ": " + map[k].reason : map[k].status, "", "" ]);
-      });
-      ws = XLSX.utils.aoa_to_sheet(aoa2);
-    }
-    XLSX.utils.book_append_sheet(wb, ws, "Chế độ hàng loạt - log");
-    var d = new Date;
-    function p2(n) {
-      return (n < 10 ? "0" : "") + n;
-    }
-    var fname = "HangLoat_log_" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + "_" + p2(d.getHours()) + p2(d.getMinutes()) + ".xlsx";
-    XLSX.writeFile(wb, fname);
-  }
-  function batchAdvance(st) {
-    batchOpBusy = false;
-    st.msg = "";
-    st.lastSaveErr = "";
-    st.idx++;
-    if (st.idx >= st.queue.length) {
-      batchFinish(st);
-      return;
-    }
-    st.phase = "fill_cccd";
-    batchSetState(st);
-    var url = batchSearchUrl(st.queue[st.idx].group);
-    if (window.location.href.indexOf(url) === 0) {
-      setTimeout(batchTick, 200);
-    } else {
-      window.location.href = url;
-    }
-  }
-  function batchDoSave(st) {
-    batchSaveRun(st, true);
-  }
-  function batchHookManualSave(st) {
-    if (batchManualHooked) return;
-    batchManualHooked = true;
-    document.addEventListener("click", function onSave(e) {
-      var btns = findToolbarSaveButtons();
-      if (btns.indexOf(e.target) === -1 && !btns.some(function(b) {
-        return b.contains(e.target);
-      })) return;
-      document.removeEventListener("click", onSave, true);
-      batchManualHooked = false;
-      var cur = batchGetState();
-      if (!cur || !cur.active) return;
-      batchSaveRun(cur, false);
-    }, true);
-  }
-  function batchTick() {
-    if (batchTicking) return;
-    var st = batchGetState();
-    if (!st || !st.active) {
-      batchHideBar();
-      return;
-    }
-    if (!isLicenseValid()) {
-      showLicenseExpiredPopup();
-      batchStop();
-      return;
-    }
-    batchShowBar(st);
-    var row = st.queue[st.idx];
-    if (!row) {
-      batchFinish(st);
-      return;
-    }
-    batchTicking = true;
-    function done() {
-      batchTicking = false;
-    }
-    if (st.phase === "fill_cccd") {
-      var wantUrl = batchSearchUrl(row.group);
-      if (window.location.href.indexOf(wantUrl) !== 0) {
-        done();
-        batchSetState(st);
-        window.location.href = wantUrl;
-        return;
-      }
-      batchWaitFor(batchFindCccdInput).then(function(inp) {
-        if (!inp) {
-          done();
-          batchSkipCurrent("không thấy ô Định danh cá nhân");
-          return;
-        }
-        batchSetCccdInput(inp, row.cccd);
-        var checkStart = Date.now();
-        (function verifyTyped() {
-          if (inp.value && xlsNormCccd(inp.value) === row.cccd) {
-            inp.dispatchEvent(new KeyboardEvent("keydown", {
-              key: "Enter",
-              code: "Enter",
-              keyCode: 13,
-              which: 13,
-              bubbles: true,
-              cancelable: true
-            }));
-            inp.dispatchEvent(new KeyboardEvent("keyup", {
-              key: "Enter",
-              code: "Enter",
-              keyCode: 13,
-              which: 13,
-              bubbles: true,
-              cancelable: true
-            }));
-            setTimeout(function() {
-              var btn = batchFindXemBtn();
-              if (btn) fullClick(btn);
-              st.phase = "open_edit";
-              batchSetState(st);
-              done();
-              setTimeout(batchTick, 900);
-            }, 350);
-            return;
-          }
-          if (Date.now() - checkStart > 2500) {
-            done();
-            batchSkipCurrent("không gõ được CCCD vào ô Định danh cá nhân (giá trị ô không khớp sau khi điền — có thể trang chưa tải xong)");
-            return;
-          }
-          setTimeout(verifyTyped, 200);
-        })();
-      });
-      return;
-    }
-    if (st.phase === "open_edit") {
-      batchWaitFor(function() {
-        return batchFindResultRow(row.cccd);
-      }, 12e3).then(function(r) {
-        done();
-        if (!r) {
-          if (!row.triedOtherGroup) {
-            row.triedOtherGroup = true;
-            row.group = row.group === "nct" ? "m3" : "nct";
-            st.phase = "fill_cccd";
-            batchSetState(st);
-            setTimeout(batchTick, 200);
-            return;
-          }
-          batchSkipCurrent("không tìm thấy ở cả 2 danh sách (M3 và Người cao tuổi) — kiểm tra lại CCCD hoặc bệnh nhân chưa có trên hệ thống");
-          return;
-        }
-        if (row.group === "nct") {
-          var cog = batchFindNctCogBtn(r);
-          if (!cog) {
-            batchSkipCurrent("không thấy nút thao tác (⚙) trên dòng kết quả");
-            return;
-          }
-          pointerClick(cog);
-          st.phase = "nct_menu";
-          batchSetState(st);
-        } else {
-          var a = batchFindM3EditLink(r);
-          if (!a) {
-            batchSkipCurrent("không thấy nút Chỉnh sửa trên dòng kết quả");
-            return;
-          }
-          pointerClick(a);
-          st.phase = "open_cls";
-          batchSetState(st);
-        }
-        setTimeout(batchTick, 700);
-      });
-      return;
-    }
-    if (st.phase === "nct_menu") {
-      batchWaitFor(batchFindDropdownEditLink, 6e3).then(function(a) {
-        done();
-        if (!a) {
-          batchSkipCurrent("không thấy mục Chỉnh sửa trong menu");
-          return;
-        }
-        pointerClick(a);
-        st.phase = "open_cls";
-        batchSetState(st);
-        setTimeout(batchTick, 700);
-      });
-      return;
-    }
-    if (st.phase === "open_cls") {
-      var itemId = batchClsItemId(row.group);
-      batchWaitFor(function() {
-        return batchFindTreeItem(itemId);
-      }, 15e3).then(function(li) {
-        done();
-        if (!li) {
-          batchSkipCurrent("không thấy mục Khám cận lâm sàng");
-          return;
-        }
-        pointerClick(li.querySelector(".dx-item-content") || li);
-        st.phase = "on_form";
-        batchSetState(st);
-        setTimeout(batchTick, 900);
-      });
-      return;
-    }
-    if (st.phase === "filling" || st.phase === "saving") {
-      if (!batchOpBusy) {
-        if (st.phase === "saving" && batchModeOf(st) === "auto_skip") {
-          done();
-          batchSkipCurrent("trang tải lại khi đang lưu — chưa xác nhận được đã lưu");
-          return;
-        }
-        if (st.phase === "filling") {
-          st.phase = "on_form";
-        } else {
-          st.phase = "await_save";
-          st.msg = "⚠ Trang vừa tải lại khi đang lưu — chưa xác nhận được đã lưu. Kiểm tra rồi bấm \"Lưu thay đổi\" lại, hoặc \"Đã lưu — chuyển tiếp\" nếu Medinet đã lưu.";
-        }
-        batchSetState(st);
-      }
-      done();
-      return;
-    }
-    if (st.phase === "await_save") {
-      batchHookManualSave(st);
-      done();
-      return;
-    }
-    if (st.phase === "on_form") {
-      batchWaitFor(function() {
-        return xlsPageIsCls() && xlsGetPageCccd() === row.cccd && document.querySelector(".CongThucMau_SLHC input.dx-texteditor-input") ? true : null;
-      }, 2e4).then(function(ok) {
-        done();
-        if (!ok) {
-          batchSkipCurrent("trang Cận lâm sàng không tải đúng bệnh nhân");
-          return;
-        }
-        st.phase = "filling";
-        st.msg = "";
-        batchSetState(st);
-        batchOpBusy = true;
-        xlsIdbGet("file").then(function(h) {
-          if (!h) throw new Error("no-handle");
-          return xlsReadHandle(h);
-        }).then(function(r2) {
-          var rows = xlsParseBuffer(r2.buf);
-          var n = xlsFillFromRows(rows, "Chế độ hàng loạt " + (st.idx + 1) + "/" + st.queue.length);
-          if (!n) {
-            batchSkipCurrent("không điền được ô nào (CCCD không có trong Excel hoặc trang chưa sẵn sàng) — không lưu");
-            return;
-          }
-          spendCredits(n + (st.autoSave ? BATCH_SURCHARGE_AUTO : BATCH_SURCHARGE_MANUAL));
-          if (st.autoSave) {
-            batchDoSave(st);
-          } else {
-            st.phase = "await_save";
-            st.msg = "✏️ Đã điền — kiểm tra rồi bấm \"Lưu thay đổi\"; chỉ khi Medinet báo lưu thành công mới tự chuyển người tiếp theo (" + (st.idx + 1) + "/" + st.queue.length + ")";
-            batchSetState(st);
-            batchOpBusy = false;
-            batchHookManualSave(st);
-          }
-        }).catch(function(err) {
-          batchSkipCurrent("lỗi điền dữ liệu: " + (err && err.message ? err.message : err));
-        });
-      });
-      return;
-    }
-    done();
-  }
-  function batchBuildQueue(rows, skipDone) {
-    var queue = [], excluded = [], seen = {}, dup = 0, doneSkipped = 0;
-    var doneMap = skipDone ? batchDoneRead() : {};
-    rows.forEach(function(r) {
-      if (seen[r.cccd]) {
-        dup++;
-        return;
-      }
-      seen[r.cccd] = true;
-      if (doneMap[r.cccd]) {
-        excluded.push({
-          cccd: r.cccd,
-          name: r.name,
-          kind: "done",
-          reason: "đã điền thành công ở lần chạy trước (" + batchFmtStamp(doneMap[r.cccd]) + ")"
-        });
-        doneSkipped++;
-        return;
-      }
-      var g = batchAgeGroupFromRow(r);
-      if (!g) {
-        excluded.push({
-          cccd: r.cccd,
-          name: r.name,
-          kind: "age",
-          reason: "không xác định được năm sinh hoặc dưới 18 tuổi"
-        });
-        return;
-      }
-      queue.push({
-        cccd: r.cccd,
-        name: r.name,
-        group: g
-      });
-    });
-    queue.sort(function(a, b) {
-      return a.group === b.group ? 0 : a.group === "m3" ? -1 : 1;
-    });
-    return {
-      queue: queue,
-      excluded: excluded,
-      dup: dup,
-      doneSkipped: doneSkipped
-    };
-  }
-  function batchShowStartModal(rows) {
-    var builtOn = batchBuildQueue(rows, true), builtOff = batchBuildQueue(rows, false);
-    var built = builtOn;
-    var ID = "_mtt_batch_modal";
-    var old = document.getElementById(ID);
-    if (old) old.remove();
-    var overlay = document.createElement("div");
-    overlay.id = ID;
-    Object.assign(overlay.style, {
-      position: "fixed",
-      inset: "0",
-      background: "rgba(0,0,0,0.45)",
-      zIndex: "2147483003",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center"
-    });
-    var card = document.createElement("div");
-    Object.assign(card.style, {
-      background: "#fff",
-      borderRadius: "10px",
-      padding: "18px",
-      width: "440px",
-      maxWidth: "92vw",
-      fontFamily: "Segoe UI, Arial, sans-serif",
-      boxShadow: "0 10px 30px rgba(0,0,0,0.3)"
-    });
-    var title = document.createElement("div");
-    title.style.cssText = "font-size:15px;font-weight:700;color:#0f766e;margin-bottom:10px;";
-    card.appendChild(title);
-    var mw = document.createElement("div");
-    mw.style.cssText = "font-size:12px;color:#b91c1c;margin-bottom:10px;line-height:1.5;";
-    card.appendChild(mw);
-    var dupNote = document.createElement("div");
-    dupNote.style.cssText = "font-size:12px;color:#1d4ed8;margin-bottom:10px;line-height:1.5;";
-    card.appendChild(dupNote);
-    var doneCb = null;
-    if (builtOn.doneSkipped > 0) {
-      var doneLabel = document.createElement("label");
-      doneLabel.style.cssText = "display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#111;margin-bottom:10px;cursor:pointer;";
-      doneCb = document.createElement("input");
-      doneCb.type = "checkbox";
-      doneCb.checked = true;
-      doneLabel.appendChild(doneCb);
-      doneLabel.appendChild(document.createTextNode("Bỏ qua " + builtOn.doneSkipped + " người đã điền thành công ở lần chạy trước (nhớ 7 ngày)"));
-      card.appendChild(doneLabel);
-    }
-    var doneTotal = Object.keys(batchDoneRead()).length;
-    if (doneTotal > 0) {
-      var clearBtn = document.createElement("button");
-      clearBtn.type = "button";
-      clearBtn.textContent = "🗑 Xóa danh sách người đã điền (" + doneTotal + " người)";
-      clearBtn.style.cssText = "display:block;border:none;background:none;color:#6b7280;font-size:12px;cursor:pointer;padding:0;margin:0 0 12px;text-decoration:underline;";
-      clearBtn.addEventListener("click", function(e) {
-        e.preventDefault();
-        batchDoneClear();
-        showToast("🗑 Đã xóa danh sách người đã điền thành công", "warn");
-        overlay.remove();
-        batchShowStartModal(rows);
-      });
-      card.appendChild(clearBtn);
-    }
-    var MODES = [ {
-      v: "manual",
-      t: "Bấm Lưu tay (mặc định)",
-      d: "Script chỉ điền; bạn kiểm tra rồi bấm \"Lưu thay đổi\". Chỉ khi Medinet báo lưu thành công mới tự chuyển người. Phụ thu " + BATCH_SURCHARGE_MANUAL / 100 + " Medi/người."
-    }, {
-      v: "auto_stop",
-      t: "Tự động bấm Lưu sau khi điền, dừng lại khi lỗi",
-      d: "Lưu lỗi hoặc không xác nhận được thì DỪNG tại người đó để bạn xử lý. Phụ thu " + BATCH_SURCHARGE_AUTO / 100 + " Medi/người."
-    }, {
-      v: "auto_skip",
-      t: "Tự động hàng loạt, bỏ qua lỗi",
-      d: "Lưu lỗi thì ghi log rồi chạy tiếp người sau, không dừng. Sửa tay sau khi chạy xong (xuất log Excel để xem danh sách lỗi). Phụ thu " + BATCH_SURCHARGE_AUTO / 100 + " Medi/người."
-    } ];
-    var modeVal = "manual";
-    var modeRows = [];
-    var modeBox = document.createElement("div");
-    modeBox.style.cssText = "display:flex;flex-direction:column;gap:6px;margin-bottom:10px;";
-    MODES.forEach(function(m, i) {
-      var lab = document.createElement("label");
-      lab.style.cssText = "display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;cursor:pointer;";
-      var rb = document.createElement("input");
-      rb.type = "radio";
-      rb.name = "_mtt_batch_mode";
-      rb.value = m.v;
-      rb.checked = i === 0;
-      rb.style.marginTop = "3px";
-      var txtBox = document.createElement("div");
-      var tt = document.createElement("div");
-      tt.textContent = m.t;
-      tt.style.cssText = "font-size:13px;font-weight:700;color:#111;";
-      var dd = document.createElement("div");
-      dd.textContent = m.d;
-      dd.style.cssText = "font-size:11.5px;color:#6b7280;line-height:1.5;margin-top:2px;";
-      txtBox.appendChild(tt);
-      txtBox.appendChild(dd);
-      lab.appendChild(rb);
-      lab.appendChild(txtBox);
-      rb.addEventListener("change", function() {
-        modeVal = m.v;
-        paintModes();
-      });
-      modeRows.push({
-        lab: lab,
-        v: m.v
-      });
-      modeBox.appendChild(lab);
-    });
-    card.appendChild(modeBox);
-    var warn = document.createElement("div");
-    warn.style.cssText = "font-size:12px;color:#b45309;margin-bottom:12px;line-height:1.5;";
-    card.appendChild(warn);
-    function paintModes() {
-      modeRows.forEach(function(r) {
-        var on = r.v === modeVal;
-        r.lab.style.borderColor = on ? "#0f766e" : "#e5e7eb";
-        r.lab.style.background = on ? "#f0fdfa" : "#fff";
-      });
-      warn.textContent = modeVal === "auto_skip" ? "⚠ Người bị lỗi sẽ KHÔNG được lưu — chạy xong nhớ xuất log Excel và sửa tay các dòng \"Lỗi\"." : "⚠ Tính năng mới — nên thử vài người ở chế độ \"Bấm Lưu tay\" trước khi chạy hàng loạt.";
-    }
-    paintModes();
-    function mkBtn(text, bg, color, onClick) {
-      var b = document.createElement("button");
-      b.textContent = text;
-      Object.assign(b.style, {
-        display: "block",
-        width: "100%",
-        padding: "10px",
-        margin: "8px 0 0",
-        border: "none",
-        borderRadius: "6px",
-        background: bg,
-        color: color,
-        fontSize: "13px",
-        fontWeight: "600",
-        cursor: "pointer"
-      });
-      b.addEventListener("click", function(e) {
-        e.preventDefault();
-        overlay.remove();
-        onClick();
-      });
-      return b;
-    }
-    var startBtn = mkBtn("", "#0f766e", "#fff", function() {
-      if (!built.queue.length) {
-        showToast("⚠ Không có bệnh nhân cần xử lý (tất cả đã điền, trùng hoặc không hợp lệ)", "warn");
-        return;
-      }
-      var st = {
-        active: true,
-        idx: 0,
-        phase: "fill_cccd",
-        autoSave: modeVal !== "manual",
-        mode: modeVal,
-        queue: built.queue,
-        excluded: built.excluded,
-        originalAoa: _xlsLastAoa,
-        stats: {
-          done: 0,
-          skip: 0,
-          skipList: [],
-          log: []
-        }
-      };
-      batchSetState(st);
-      var url0 = batchSearchUrl(built.queue[0].group);
-      if (window.location.href.indexOf(url0) === 0) setTimeout(batchTick, 200); else window.location.href = url0;
-    });
-    function refresh() {
-      built = doneCb && !doneCb.checked ? builtOff : builtOn;
-      var m3n = built.queue.filter(function(q) {
-        return q.group === "m3";
-      }).length;
-      var nctn = built.queue.length - m3n;
-      title.textContent = "🔎 Chế độ hàng loạt — " + built.queue.length + " bệnh nhân (M3: " + m3n + ", NCT: " + nctn + ")";
-      var ageN = built.excluded.filter(function(e) {
-        return e.kind === "age";
-      }).length;
-      mw.style.display = ageN ? "" : "none";
-      mw.textContent = "⚠ " + ageN + " dòng không xác định được năm sinh hoặc dưới 18 tuổi — sẽ bị bỏ qua (xem chi tiết trong log xuất ra).";
-      var notes = [];
-      if (built.dup) notes.push(built.dup + " dòng trùng CCCD trong file — chỉ xử lý 1 lần");
-      if (built.doneSkipped) notes.push(built.doneSkipped + " người đã điền thành công trước đó — bỏ qua");
-      dupNote.style.display = notes.length ? "" : "none";
-      dupNote.textContent = "ℹ " + notes.join("; ") + " (xem chi tiết trong log xuất ra).";
-      startBtn.textContent = "▶ Bắt đầu (" + built.queue.length + " người)";
-    }
-    if (doneCb) doneCb.addEventListener("change", refresh);
-    refresh();
-    card.appendChild(startBtn);
-    card.appendChild(mkBtn("Đóng", "#e5e7eb", "#111", function() {}));
-    overlay.appendChild(card);
-    overlay.addEventListener("click", function(e) {
-      if (e.target === overlay) overlay.remove();
-    });
-    document.body.appendChild(overlay);
-  }
-  function batchPickFileThen(cb) {
-    if (typeof _pageWin.showOpenFilePicker !== "function" || !_pageWin.indexedDB) {
-      showToast("⚠ Trình duyệt không hỗ trợ Chế độ hàng loạt (cần Chrome/Edge)", "warn");
-      return;
-    }
-    xlsIdbGet("file").then(function(h) {
-      if (!h) {
-        showToast("⚠ Chưa chọn file Excel — bấm nút Điền kết quả CLS để chọn file trước", "warn");
-        return;
-      }
-      return xlsReadHandle(h).then(function(r) {
-        cb(xlsParseBuffer(r.buf));
-      });
-    }).catch(xlsHandleError);
-  }
-  var BATCH_ENABLED = false;
-  function batchStart() {
-    if (!BATCH_ENABLED) return;
-    if (!isLicenseValid()) {
-      showLicenseExpiredPopup();
-      return;
-    }
-    batchPickFileThen(function(rows) {
-      batchShowStartModal(rows);
-    });
-  }
-  var BATCH_FLOAT_ID = "_mtt_batch_float";
-  function batchUpdateFloatBtn() {
-    var btn = document.getElementById(BATCH_FLOAT_ID);
-    var st = batchGetState();
-    var show = isScriptEnabled() && !_wrapperHidden && (xlsPageIsCls() || st && st.active);
-    if (!show) {
-      if (btn) btn.remove();
-      return;
-    }
-    if (!btn) {
-      btn = document.createElement("button");
-      btn.id = BATCH_FLOAT_ID;
-      btn.type = "button";
-      Object.assign(btn.style, {
-        position: "fixed",
-        zIndex: "2000000",
-        top: "248px",
-        right: "24px",
-        padding: "10px 16px",
-        background: "#7c3aed",
-        color: "#fff",
-        border: "none",
-        borderRadius: "999px",
-        fontSize: "14px",
-        fontWeight: "700",
-        cursor: "pointer",
-        boxShadow: "0 4px 14px rgba(0,0,0,0.3)",
-        fontFamily: "Segoe UI, Arial, sans-serif",
-        whiteSpace: "nowrap"
-      });
-      btn.addEventListener("click", function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!BATCH_ENABLED) return;
-        var cur = batchGetState();
-        if (cur && cur.active) {
-          batchTick();
-          return;
-        }
-        batchStart();
-      });
-      document.body.appendChild(btn);
-    }
-    var cur = batchGetState();
-    if (!BATCH_ENABLED) {
-      btn.textContent = "🔎 Chế độ hàng loạt (đang phát triển)";
-      btn.disabled = true;
-      btn.title = "Tính năng đang phát triển, tạm thời chưa dùng được";
-      btn.style.opacity = "0.45";
-      btn.style.cursor = "not-allowed";
-      btn.style.filter = "grayscale(0.6)";
-      return;
-    }
-    btn.disabled = false;
-    btn.title = "";
-    btn.style.opacity = "";
-    btn.style.cursor = "pointer";
-    btn.style.filter = "";
-    btn.textContent = cur && cur.active ? "🔎 Đang chạy (" + (cur.idx + 1) + "/" + cur.queue.length + ")" : "🔎 Chế độ hàng loạt";
-  }
-  setInterval(batchUpdateFloatBtn, 900);
-  setInterval(function() {
-    if (!BATCH_ENABLED) return;
-    var st = batchGetState();
-    if (st && st.active) batchTick();
-  }, 1500);
-  setTimeout(function() {
-    if (!BATCH_ENABLED) return;
-    var st = batchGetState();
-    if (st && st.active) batchTick();
-  }, 2e3);
   var ACTIONS = [ {
     emoji: "📄",
     label: "Thông tin hành chính TE <6T",
@@ -6333,19 +5200,47 @@
       xlsStart();
     }
   }, {
-    emoji: "🔎",
-    label: "Chế độ hàng loạt — Tự tìm & điền theo Excel",
+    emoji: "📊",
+    label: "Điền kết quả CLS từ Excel",
     tier: "pro",
-    color: "#7c3aed",
-    hoverColor: "#6d28d9",
+    color: "#0f766e",
+    hoverColor: "#115e59",
     noAgeLogic: true,
     check: function() {
-      var h = window.location.href;
-      return h.indexOf("KSKDK_DanhSach_KSK_M13") !== -1 || h.indexOf("KSKDK_DanhSach_KSK_NguoiCaoTuoi_Report") !== -1 || h.indexOf("KSKDK_Phieu_CanLamSang") !== -1 || h.indexOf("KNCT_PhieuCLS_CanLamSang") !== -1;
+      return xlsPageIsCls();
+    },
+    selfBills: true,
+    xlsFloatCtx: true,
+    fn: function() {
+      xlsAutoFill();
+    }
+  }, {
+    emoji: "📄",
+    label: "Điền kết quả CLS từ PDF/Ảnh",
+    tier: "lite",
+    color: "#0f766e",
+    hoverColor: "#115e59",
+    noAgeLogic: true,
+    check: function() {
+      return xlsPageIsCls();
     },
     selfBills: true,
     fn: function() {
-      batchStart();
+      pdfFillStart();
+    }
+  }, {
+    emoji: "📋",
+    label: "Điền kết quả XN dạng Text",
+    tier: "lite",
+    color: "#0f766e",
+    hoverColor: "#115e59",
+    noAgeLogic: true,
+    check: function() {
+      return xlsPageIsCls();
+    },
+    selfBills: true,
+    fn: function() {
+      txtFillStart();
     }
   } ];
   var WALLET_API = "https://medinet-wallet.dha-medinet.workers.dev";
@@ -7494,6 +6389,1199 @@
   var MENU_ID = "_mtt_menu";
   var WRAPPER_ID = "_mtt_wrapper";
   var _styleInjected = false;
+  // ===== PDF-FILL BEGIN (v14.22: Điền từ file PDF/ảnh scan nhanh) =====
+  // Quy đổi đơn vị theo Phụ lục 2 (CV 10062/SYT-NVY 23/7/2026) + bổ sung: BUN, µkat/L, g/L<->g/dL tự đoán, /µL, mmol/L<->mg/dL...
+  var PDF_TARGET_W = 2000;
+  var PDF_MAX_PAGES = 300;
+  var PDF_LANG_PATH = "https://cdn.jsdelivr.net/npm/@tesseract.js-data/vie@1.0.0/4.0.0_best_int";
+  function pdfStrip(s) {
+    return String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
+  }
+  function pdfLev(a, b) {
+    var m = a.length, n = b.length, i, j, prev = [], cur;
+    if (!m) return n;
+    if (!n) return m;
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur = [ i ];
+      for (j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      prev = cur;
+    }
+    return prev[n];
+  }
+  function pdfNormName(s) {
+    return pdfStrip(s).toUpperCase().replace(/[^A-Z]/g, "");
+  }
+  function pdfParseDob(s) {
+    var t = String(s || ""), m = t.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/);
+    if (m) return {
+      d: +m[1],
+      m: +m[2],
+      y: +m[3]
+    };
+    m = t.match(/\b(19\d{2}|20\d{2})\b/);
+    return m ? {
+      y: +m[1]
+    } : null;
+  }
+  function pdfParseHeader(text) {
+    var h = {
+      name: "",
+      dob: null,
+      gender: "",
+      cccd: ""
+    }, lines = String(text || "").split(/\r?\n/), i, s, m;
+    for (i = 0; i < lines.length; i++) {
+      s = pdfStrip(lines[i]);
+      if (!h.name && (m = s.match(/ho\s*va\s*ten\s*[:;.,]?\s*(.+?)(?:\s{2,}|\s+ngay\s*sinh|\s+nam\s*sinh|\s+gioi\s*tinh|\s*$)/i))) h.name = m[1].replace(/[^A-Za-z\s]/g, "").replace(/\s+/g, " ").trim();
+      if (!h.dob && (m = s.match(/(?:ngay|nam)\s*sinh\s*[:;.,]?\s*(\d{1,2}\s*[\/\-.]\s*\d{1,2}\s*[\/\-.]\s*\d{4}|\d{4})\b/i))) h.dob = pdfParseDob(m[1]);
+      if (!h.gender && (m = s.match(/gioi\s*tinh\s*[:;.,]?\s*(nam|nu)\b/i))) h.gender = m[1].toLowerCase();
+      if (!h.cccd && (m = s.match(/(?:cccd|cmnd|can\s*cuoc)[^0-9]{0,15}(\d{9,12})/i))) h.cccd = m[1];
+    }
+    return h;
+  }
+  function pdfCompare(web, pdf) {
+    var notes = [], nameSt = "na", dobSt = "na", genSt = "na", wn = pdfNormName(web.name), pn = pdfNormName(pdf.name);
+    if (wn && pn) {
+      var d = pdfLev(wn, pn), tol = Math.max(1, Math.floor(wn.length * .15));
+      nameSt = d === 0 ? "ok" : d <= tol ? "ok" : "bad";
+      if (d > 0 && nameSt === "ok") notes.push("họ tên lệch nhẹ (" + pdf.name + ") - có thể do OCR");
+    }
+    var wd = web.dob, pd = pdf.dob;
+    if (wd && pd) {
+      if (wd.d && pd.d) dobSt = wd.d === pd.d && wd.m === pd.m && wd.y === pd.y ? "ok" : "bad"; else dobSt = wd.y === pd.y ? "ok" : "bad";
+    }
+    if (web.gender && pdf.gender) genSt = web.gender === pdf.gender ? "ok" : "bad";
+    var state;
+    if (dobSt === "bad" || genSt === "bad") state = "bad"; else if (nameSt === "bad") state = dobSt === "ok" ? "unk" : "bad"; else if (nameSt === "ok" && dobSt === "ok") state = "ok"; else state = "unk";
+    return {
+      state: state,
+      nameSt: nameSt,
+      dobSt: dobSt,
+      genSt: genSt,
+      notes: notes
+    };
+  }
+  function pdfDobStr(d) {
+    if (!d) return "(không đọc được)";
+    return d.d ? ("0" + d.d).slice(-2) + "/" + ("0" + d.m).slice(-2) + "/" + d.y : String(d.y);
+  }
+  var PDF_DEFS = [ [ "MCHC", /\bmchc\b/ ], [ "MCV", /\bmcv\b/ ], [ "MCH", /\bmch\b/ ], [ "RDW", /\brdw\b/ ], [ "PLT", /\b(plt|platelets?|tieu\s*cau)\b/ ], [ "NEU", /\b(neu\w*|trung\s*tinh|gran\w*)/ ], [ "LYM", /\blym\w*/ ], [ "MONO", /\b(mono\w*|don\s*nhan)/ ], [ "EOS", /\b(eos\w*|eosin\w*|ai\s*toan)/ ], [ "BASO", /\b(baso\w*|ai\s*kiem)/ ], [ "WBC", /\b(wbc|bach\s*cau|white)/ ], [ "RBC", /\b(rbc|hong\s*cau|red\s*blood)/ ], [ "HGB", /\b(hgb|hb|hemoglobin|haemoglobin|huyet\s*sac\s*to)\b/ ], [ "HCT", /\b(hct|hematocrit|haematocrit)\b/ ], [ "ALT", /\b(alt|gpt|sgpt)\b/ ], [ "AST", /\b(ast|got|sgot)\b/ ], [ "CREA", /creatinin/ ], [ "UREA", /\b(ure|urea|bun)\b/ ], [ "PH", /^\W*ph\W*$/ ], [ "SG", /gravity|ti\s*trong|\bsg\b/ ], [ "NIT", /\bnitrit/ ], [ "PRO", /\bprotein/ ], [ "KET", /\b(ket\w*|ceton\w*)/ ], [ "BIL", /\bbilirubin/ ], [ "URO", /urobilinogen|\bubg\b/ ], [ "LEU", /\bleu\w*/ ], [ "UERY", /^\W*(blood|ery\w*|ero)\W*$/ ], [ "GLU", /\bglucose|\bduong\b|\bglu\b/ ] ];
+  var PDF_URINE_KEYS = {
+    PH: 1,
+    SG: 1,
+    NIT: 1,
+    PRO: 1,
+    KET: 1,
+    BIL: 1,
+    URO: 1,
+    LEU: 1,
+    UERY: 1,
+    UGLU: 1
+  };
+  var PDF_VALUE_RE = /(am\s*tinh|neg(?:ative)?\b|duong\s*tinh|pos(?:itive)?\b|vet\b|trace\b|(?:[<>]=?\s*)?\d+(?:[.,]\d+)?(?:\s?-\s?\d+(?:[.,]\d+)?)?|\+{1,4})/i;
+  var PDF_UNITS = [ [ /10\s*[\^a]?\s*12\s*\/\s*l/, "t/l" ], [ /10\s*[\^a]?\s*9\s*\/\s*l/, "g/l" ], [ /10\s*[\^a]?\s*3\s*\/\s*[mu\u00b5\u03bc]?\s*l/, "k/ul" ], [ /\bt\s*\/\s*l\b/, "t/l" ], [ /\bm\s*\/\s*[u\u00b5\u03bc]\s*l\b/, "m/ul" ], [ /\bk\s*\/\s*[u\u00b5\u03bc]\s*l\b/, "k/ul" ], [ /g\s*\/\s*d\s*[l1i]/, "g/dl" ], [ /mg\s*\/\s*d\s*[l1ij\]|]/, "mg/dl" ], [ /mmol\s*\/\s*l/, "mmol/l" ], [ /[u\u00b5\u03bcnp]mol\s*\/\s*l/, "umol/l" ], [ /ukat|\u00b5kat/, "ukat/l" ], [ /\bg\s*\/\s*l\b/, "g/l" ], [ /mg\s*\/\s*l\b/, "mg/l" ], [ /\b(?:i\s*)?u\s*\/\s*l\b/, "u/l" ], [ /%/, "%" ], [ /\bf[lt]\b/, "fl" ], [ /\bp[g\u00d8\u00f8e]\b/, "pg" ], [ /\/\s*mm3/, "/mm3" ], [ /(?:ery|leu|cells)?\s*\/\s*[u\u00b5\u03bc]\s*l\b/, "/ul" ] ];
+  function pdfFindUnit(s) {
+    var t = String(s || "").slice(0, 34), best = null, i, m;
+    for (i = 0; i < PDF_UNITS.length; i++) {
+      m = PDF_UNITS[i][0].exec(t);
+      if (m && (best === null || m.index < best.idx)) best = {
+        idx: m.index,
+        u: PDF_UNITS[i][1]
+      };
+    }
+    return best ? best.u : "";
+  }
+  function pdfFindUnitRaw(rest, orig) {
+    var t = String(rest || "").slice(0, 34), best = null, i, m;
+    for (i = 0; i < PDF_UNITS.length; i++) {
+      m = PDF_UNITS[i][0].exec(t);
+      if (m && m[0] && (best === null || m.index < best.idx)) best = {
+        idx: m.index,
+        len: m[0].length
+      };
+    }
+    return best ? String(orig || "").substr(best.idx, best.len).trim() : "";
+  }
+  function pdfTok(m) {
+    var t = m[0].toLowerCase().replace(/\s+/g, "");
+    if (/^am/.test(t) || /^neg/.test(t)) return {
+      type: "neg",
+      raw: "Âm tính"
+    };
+    if (/^duong/.test(t) || /^pos/.test(t)) return {
+      type: "pos",
+      raw: "Dương tính"
+    };
+    if (/^(vet|trace)/.test(t)) return {
+      type: "trace",
+      raw: "Vết"
+    };
+    if (/^\++$/.test(t)) return {
+      type: "plus",
+      raw: t
+    };
+    var cmp = /^[<>]/.test(t), mm = t.replace(/^[<>]=?/, "").match(/^(\d+(?:[.,]\d+)?)(?:-(\d+(?:[.,]\d+)?))?$/);
+    if (!mm) return null;
+    var a = parseFloat(mm[1].replace(",", ".")), b = mm[2] != null ? parseFloat(mm[2].replace(",", ".")) : null;
+    return {
+      type: cmp ? "cmp" : b != null ? "range" : "num",
+      v: a,
+      hi: b,
+      raw: m[0].replace(/\s+/g, "")
+    };
+  }
+  function pdfParseTests(text) {
+    var res = {}, lines = String(text || "").split(/\r?\n/);
+    lines.forEach(function(line0) {
+      var low = pdfStrip(line0).toLowerCase().replace(/[|¦]/g, " ");
+      if (!low.trim() || /ho\s*va\s*ten|ngay\s*sinh|dia\s*chi|dien\s*thoai|ma\s*nb|nguoi\s*benh|so\s*benh\s*pham|ngay\s*(lay|nhan)\s*mau/.test(low)) return;
+      var vm = PDF_VALUE_RE.exec(low);
+      if (!vm || vm.index < 1) return;
+      var lab = low.slice(0, vm.index), rest = low.slice(vm.index + vm[0].length), tok = pdfTok(vm);
+      if (!tok) return;
+      var words = lab.replace(/[^a-z\s]/g, " ").trim().split(/\s+/).filter(Boolean), key = null, i;
+      for (i = 0; i < PDF_DEFS.length; i++) if (PDF_DEFS[i][1].test(lab)) {
+        key = PDF_DEFS[i][0];
+        break;
+      }
+      if (!key) return;
+      if (PDF_URINE_KEYS[key] && /\b(mau|huyet|serum|toan\s*phan)\b/.test(lab)) return;
+      if (key === "RDW" && /\bsd\b/.test(lab)) return;
+      var unit = pdfFindUnit(rest), unitRaw = pdfFindUnitRaw(rest, pdfStrip(line0).slice(vm.index + vm[0].length));
+      if (key === "GLU") {
+        var alone = words.length <= 2 && !/\b(mau|dinh|luong|huyet|doi|serum)\b/.test(lab), uri = /lab\s*u?\s*re\w*|strip|nuoc\s*tieu/.test(low);
+        if (uri || alone && tok.type !== "num" && tok.type !== "range") key = "UGLU";
+      }
+      if (/^(NEU|LYM|MONO|EOS|BASO)$/.test(key)) {
+        var pct = /%/.test(lab) || unit === "%" || !/#/.test(lab) && !unit && tok.v >= 15 && tok.v <= 100 && tok.type === "num";
+        if (pct) key += "%";
+      }
+      if (key === "UREA" && /\bbun\b/.test(lab)) unit = unit || "mg/dl", tok.bun = true;
+      if (res[key]) return;
+      tok.unit = unit;
+      tok.unitRaw = unitRaw;
+      tok.label = line0.slice(0, vm.index).replace(/[|¦\s]+$/, "").trim();
+      res[key] = tok;
+    });
+    return res;
+  }
+  var PDF_SPEC = {
+    RBC: {
+      cls: "CongThucMau_SLHC",
+      name: "Số lượng HC (T/L)",
+      rng: [ 1, 10 ],
+      conv: function(v, u) {
+        return u === "/ul" || u === "/mm3" ? v / 1e6 : v;
+      }
+    },
+    HGB: {
+      cls: "XNM_HuyetSacTo",
+      name: "Huyết sắc tố (g/L)",
+      rng: [ 30, 250 ],
+      conv: function(v, u) {
+        return u === "g/dl" ? v * 10 : u === "g/l" ? v : u === "mmol/l" ? v * 16.11 : v < 30 ? v * 10 : v;
+      }
+    },
+    HCT: {
+      cls: "XNM_Hematocrit",
+      name: "Hematocrit (L/L)",
+      rng: [ .1, .7 ],
+      conv: function(v, u) {
+        return u === "%" ? v / 100 : u === "l/l" ? v : v > 1.5 ? v / 100 : v;
+      }
+    },
+    MCV: {
+      cls: "XNM_MCV",
+      name: "MCV (fL)",
+      rng: [ 50, 150 ]
+    },
+    MCH: {
+      cls: "XNM_MCH",
+      name: "MCH (pg)",
+      rng: [ 10, 50 ]
+    },
+    MCHC: {
+      cls: "XNM_MCHC",
+      name: "MCHC (g/L)",
+      rng: [ 200, 400 ],
+      conv: function(v, u) {
+        return u === "g/dl" ? v * 10 : u === "g/l" ? v : v < 100 ? v * 10 : v;
+      }
+    },
+    RDW: {
+      cls: "XNM_RDW",
+      name: "RDW (%)",
+      rng: [ 5, 40 ]
+    },
+    WBC: {
+      cls: "CongThucMau_SLBC",
+      name: "Số lượng bạch cầu (G/L)",
+      rng: [ .3, 150 ],
+      conv: function(v, u) {
+        return u === "/ul" || u === "/mm3" ? v / 1e3 : v;
+      }
+    },
+    NEU: {
+      cls: "SLBC_TrungTinh",
+      name: "BC trung tính (G/L)",
+      rng: [ 0, 100 ]
+    },
+    LYM: {
+      cls: "SLBC_lympho",
+      name: "BC lympho (G/L)",
+      rng: [ 0, 100 ]
+    },
+    MONO: {
+      cls: "SLBC_DonNhan",
+      name: "BC đơn nhân (G/L)",
+      rng: [ 0, 100 ]
+    },
+    EOS: {
+      cls: "SLBC_AiToan",
+      name: "BC ái toan (G/L)",
+      rng: [ 0, 100 ]
+    },
+    BASO: {
+      cls: "SLBC_AiKiem",
+      name: "BC ái kiềm (G/L)",
+      rng: [ 0, 100 ]
+    },
+    PLT: {
+      cls: "CongThucMau_SLTC",
+      name: "Số lượng tiểu cầu (G/L)",
+      rng: [ 5, 2e3 ],
+      conv: function(v, u) {
+        return u === "/ul" || u === "/mm3" ? v / 1e3 : v;
+      }
+    },
+    GLU: {
+      cls: "SinhHoaMau_DuongMau",
+      name: "Đường máu (mmol/L)",
+      rng: [ .5, 60 ],
+      conv: function(v, u) {
+        return u === "mg/dl" ? v / 18 : u === "mmol/l" ? v : v > 35 ? v / 18 : v;
+      }
+    },
+    UREA: {
+      cls: "SinhHoaMau_Ure",
+      name: "Urê (mmol/L)",
+      rng: [ .5, 100 ],
+      conv: function(v, u, t) {
+        return u === "mmol/l" ? v : u === "mg/dl" ? t && t.bun ? v / 2.8 : v / 6 : v;
+      }
+    },
+    CREA: {
+      cls: "SinhHoaMau_Creatinin",
+      name: "Creatinin (µmol/L)",
+      rng: [ 10, 3e3 ],
+      conv: function(v, u) {
+        return u === "mg/dl" ? v * 88.4 : u === "umol/l" ? v : v < 20 ? v * 88.4 : v;
+      }
+    },
+    AST: {
+      cls: "SinhHoaMau_ASAT_GOT",
+      name: "ASAT/GOT (U/L)",
+      rng: [ 1, 5e3 ],
+      conv: function(v, u) {
+        return u === "ukat/l" ? v * 60 : v;
+      }
+    },
+    ALT: {
+      cls: "SinhHoaMau_ALAT_GPT",
+      name: "ALAT/GPT (U/L)",
+      rng: [ 1, 5e3 ],
+      conv: function(v, u) {
+        return u === "ukat/l" ? v * 60 : v;
+      }
+    },
+    SG: {
+      cls: "NuocTieu_TiTrong",
+      name: "Tỉ trọng nước tiểu",
+      rng: [ 1, 1.06 ],
+      conv: function(v) {
+        return v >= 1e3 && v <= 1060 ? v / 1e3 : v;
+      }
+    },
+    PH: {
+      cls: "NuocTieu_pH",
+      name: "pH nước tiểu",
+      rng: [ 4, 10 ]
+    },
+    LEU: {
+      cls: "NuocTieu_BC",
+      name: "Bạch cầu niệu (Leu/µL)",
+      rng: [ 0, 1e5 ],
+      neg: 1
+    },
+    UERY: {
+      cls: "NuocTieu_HC",
+      name: "Hồng cầu niệu (Ery/µL)",
+      rng: [ 0, 1e5 ],
+      neg: 1
+    },
+    PRO: {
+      cls: "NuocTieu_Protein",
+      name: "Protein niệu (g/L)",
+      rng: [ 0, 100 ],
+      neg: 1,
+      conv: function(v, u) {
+        return u === "mg/dl" || !u ? v * .01 : v;
+      }
+    },
+    UGLU: {
+      cls: "NuocTieu_Duong",
+      name: "Glucose niệu (mmol/L)",
+      rng: [ 0, 100 ],
+      neg: 1,
+      conv: function(v, u) {
+        return u === "mg/dl" ? v / 18 : v;
+      }
+    },
+    KET: {
+      cls: "NuocTieu_Cetonic",
+      name: "Thể cetonic (mmol/L)",
+      rng: [ 0, 50 ],
+      neg: 1,
+      conv: function(v, u) {
+        return u === "mg/dl" || !u ? v * .098 : v;
+      }
+    },
+    BIL: {
+      cls: "NuocTieu_Bilirubin",
+      name: "Bilirubin niệu (µmol/L)",
+      rng: [ 0, 500 ],
+      neg: 1,
+      conv: function(v, u) {
+        return u === "mg/dl" || !u ? v * 17.1 : v;
+      }
+    },
+    URO: {
+      cls: "NuocTieu_Urobilinogen",
+      name: "Urobilinogen (µmol/L)",
+      rng: [ 0, 500 ],
+      neg: 1,
+      conv: function(v, u) {
+        return u === "mg/dl" || !u ? v * 16.9 : v;
+      }
+    },
+    NIT: {
+      cls: "NuocTieu_NiTrit",
+      name: "Nitrit",
+      radio: 1
+    }
+  };
+  function pdfFmtNum(cls, v) {
+    var s = String(Math.round(v * 1e4) / 1e4);
+    s = xlsRoundFor(cls, s);
+    return s.replace(".", ",");
+  }
+  function pdfBuildFields(res) {
+    var out = [], notes = [], wbc = null;
+    if (res.WBC && res.WBC.type === "num") wbc = PDF_SPEC.WBC.conv(res.WBC.v, res.WBC.unit, res.WBC);
+    [ "NEU", "LYM", "MONO", "EOS", "BASO" ].forEach(function(k) {
+      if (!res[k] && res[k + "%"] && wbc != null && res[k + "%"].type === "num") {
+        var t = res[k + "%"];
+        res[k] = {
+          type: "num",
+          v: wbc * t.v / 100,
+          unit: "g/l",
+          raw: t.raw + "%",
+          calc: "tính từ " + t.raw + "% × BC " + pdfFmtNum("", wbc),
+          label: t.label
+        };
+      }
+    });
+    Object.keys(PDF_SPEC).forEach(function(k) {
+      var t = res[k], sp = PDF_SPEC[k];
+      if (!t) return;
+      var shown = (t.label || k) + ": " + t.raw + (t.unitRaw || t.unit ? " " + (t.unitRaw || t.unit) : "");
+      if (sp.radio) {
+        if (t.type === "neg") out.push({
+          cls: sp.cls,
+          radio: "âm tính",
+          from: shown,
+          src: shown.slice(shown.indexOf(": ") + 2),
+          to: "Âm tính",
+          name: sp.name
+        }); else if (t.type === "pos") out.push({
+          cls: sp.cls,
+          radio: "dương tính",
+          from: shown,
+          src: shown.slice(shown.indexOf(": ") + 2),
+          to: "Dương tính",
+          name: sp.name
+        }); else notes.push(sp.name + ": không nhận dạng được (" + t.raw + ")");
+        return;
+      }
+      if (t.type === "neg" && sp.neg) {
+        out.push({
+          cls: sp.cls,
+          val: "Negative",
+          from: shown,
+          src: shown.slice(shown.indexOf(": ") + 2),
+          to: "Negative",
+          name: sp.name
+        });
+        return;
+      }
+      if (t.type === "pos" || t.type === "trace" || t.type === "plus" || t.type === "cmp" || t.type === "neg") {
+        notes.push(sp.name + ": kết quả \"" + t.raw + "\" không quy đổi được - hãy tự nhập");
+        return;
+      }
+      var raw = t.type === "range" ? t.hi : t.v;
+      var v = sp.conv ? sp.conv(raw, t.unit, t) : raw;
+      if (sp.rng && (!(v >= sp.rng[0]) || !(v <= sp.rng[1]))) {
+        notes.push(sp.name + ": " + t.raw + (t.unit ? " " + t.unit : "") + " → " + pdfFmtNum(sp.cls, v) + " nằm ngoài khoảng hợp lý (OCR đọc sai?) - bỏ qua, hãy tự nhập");
+        return;
+      }
+      var f = {
+        cls: sp.cls,
+        val: pdfFmtNum(sp.cls, v),
+        from: shown,
+          src: shown.slice(shown.indexOf(": ") + 2),
+        name: sp.name
+      };
+      f.to = f.val;
+      f.exact = v;
+      if (t.type === "range") notes.push(sp.name + ": kết quả dạng khoảng \"" + t.raw + "\" → lấy cận trên " + f.val);
+      if (t.calc) {
+        f.from = (t.label || k) + ": " + t.calc;
+        f.src = t.calc;
+      }
+      out.push(f);
+    });
+    return {
+      fields: out,
+      notes: notes
+    };
+  }
+  function pdfGetWebPatient() {
+    var info = {
+      name: "",
+      dob: null,
+      gender: "",
+      cccd: ""
+    }, txt = "";
+    var root = document.querySelector("hprogressbar") || document.body;
+    var spans = root.querySelectorAll("span");
+    for (var i = 0; i < spans.length; i++) {
+      var lb = pdfStrip(spans[i].textContent).toLowerCase().replace(/[\s:]+$/g, "").trim();
+      var nx = spans[i].nextElementSibling, v = nx ? (nx.textContent || "").trim() : "";
+      if (!v) continue;
+      if (lb === "ho ten" && !info.name) info.name = v; else if (lb === "ngay sinh" && !info.dob) info.dob = pdfParseDob(v); else if (lb === "gioi tinh" && !info.gender) info.gender = pdfStrip(v).toLowerCase().trim().slice(0, 3) === "nam" ? "nam" : "nu"; else if (lb === "cccd" && !info.cccd) info.cccd = v.replace(/\D/g, "");
+    }
+    if (!info.name || !info.dob) {
+      txt = (root.innerText || "").replace(/\s+/g, " ");
+      var m;
+      if (!info.name && (m = txt.match(/Họ tên:\s*(.+?)\s*(?:CCCD|Ngày sinh|Giới tính|$)/))) info.name = m[1].trim();
+      if (!info.dob && (m = txt.match(/Ngày sinh:\s*(\d{1,2}\/\d{1,2}\/\d{4})/))) info.dob = pdfParseDob(m[1]);
+      if (!info.gender && (m = txt.match(/Giới tính:\s*(Nam|Nữ)/i))) info.gender = pdfStrip(m[1]).toLowerCase();
+    }
+    return info;
+  }
+  function pdfProg(msg) {
+    var el = document.getElementById("_mtt_pdf_prog");
+    if (msg === null) {
+      if (el) el.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "_mtt_pdf_prog";
+      Object.assign(el.style, {
+        position: "fixed",
+        left: "16px",
+        bottom: "16px",
+        zIndex: "2147483000",
+        background: "#0f766e",
+        color: "#fff",
+        padding: "10px 14px",
+        borderRadius: "10px",
+        font: "600 13px Segoe UI,Arial,sans-serif",
+        boxShadow: "0 4px 14px rgba(0,0,0,.3)",
+        maxWidth: "380px"
+      });
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+  }
+  function pdfBoxBlur(src, w, h, r) {
+    var tmp = new Float32Array(w * h), out = new Float32Array(w * h), k = 2 * r + 1, x, y, s, row, a, b;
+    for (y = 0; y < h; y++) {
+      row = y * w;
+      s = 0;
+      for (x = -r; x <= r; x++) s += src[row + Math.min(w - 1, Math.max(0, x))];
+      for (x = 0; x < w; x++) {
+        tmp[row + x] = s / k;
+        a = Math.min(w - 1, x + r + 1);
+        b = Math.max(0, x - r);
+        s += src[row + a] - src[row + b];
+      }
+    }
+    for (x = 0; x < w; x++) {
+      s = 0;
+      for (y = -r; y <= r; y++) s += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (y = 0; y < h; y++) {
+        out[y * w + x] = s / k;
+        a = Math.min(h - 1, y + r + 1);
+        b = Math.max(0, y - r);
+        s += tmp[a * w + x] - tmp[b * w + x];
+      }
+    }
+    return out;
+  }
+  function pdfMaxFilter(src, w, h, r) {
+    var tmp = new Uint8Array(w * h), out = new Uint8Array(w * h), x, y, k, m, v;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      m = 0;
+      for (k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) {
+        v = src[y * w + k];
+        if (v > m) m = v;
+      }
+      tmp[y * w + x] = m;
+    }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      m = 0;
+      for (k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) {
+        v = tmp[k * w + x];
+        if (v > m) m = v;
+      }
+      out[y * w + x] = m;
+    }
+    return out;
+  }
+  // Tiền xử lý ảnh scan: làm phẳng nền + XÓA ĐƯỜNG KẺ BẢNG (nếu không Tesseract bỏ sót nhiều dòng trong bảng)
+  function pdfPrepPixels(d, w, h) {
+    var n = w * h, g = new Uint8Array(n), i, j, x, y, s, run;
+    for (i = 0, j = 0; i < n; i++, j += 4) g[i] = (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1e3 | 0;
+    var sc = w / 2518, rMean = Math.max(8, Math.round(20 * sc)), L = Math.max(30, Math.round(70 * sc)), rg = Math.max(1, Math.round(2 * sc + .5));
+    var mean = pdfBoxBlur(g, w, h, rMean), mask = new Uint8Array(n);
+    for (y = 0; y < h; y++) {
+      run = 0;
+      for (x = 0; x <= w; x++) {
+        var dark = x < w && g[y * w + x] < mean[y * w + x] * .82;
+        if (dark) run++; else {
+          if (run >= L) for (i = x - run; i < x; i++) mask[y * w + i] = 1;
+          run = 0;
+        }
+      }
+    }
+    for (x = 0; x < w; x++) {
+      run = 0;
+      for (y = 0; y <= h; y++) {
+        var dk = y < h && g[y * w + x] < mean[y * w + x] * .82;
+        if (dk) run++; else {
+          if (run >= L) for (i = y - run; i < y; i++) mask[i * w + x] = 1;
+          run = 0;
+        }
+      }
+    }
+    mask = pdfMaxFilter(mask, w, h, rg);
+    var bg = pdfBoxBlur(pdfMaxFilter(g, w, h, Math.max(3, Math.round(7 * sc))), w, h, Math.max(10, Math.round(25 * sc)));
+    for (i = 0, j = 0; i < n; i++, j += 4) {
+      var v = mask[i] ? 255 : Math.min(255, g[i] / Math.max(bg[i], 1) * 255);
+      v = (v - 90) * (255 / 145);
+      v = v < 0 ? 0 : v > 255 ? 255 : v;
+      d[j] = d[j + 1] = d[j + 2] = v;
+      d[j + 3] = 255;
+    }
+  }
+  function pdfPrepCanvas(cv) {
+    var ctx = cv.getContext("2d", {
+      willReadFrequently: true
+    }), id = ctx.getImageData(0, 0, cv.width, cv.height);
+    pdfPrepPixels(id.data, cv.width, cv.height);
+    ctx.putImageData(id, 0, 0);
+  }
+  function pdfPageTextLayer(page) {
+    return page.getTextContent().then(function(tc) {
+      var rows = {};
+      tc.items.forEach(function(it) {
+        if (!it.str || !it.str.trim()) return;
+        var y = Math.round(it.transform[5] / 4);
+        (rows[y] = rows[y] || []).push({
+          x: it.transform[4],
+          s: it.str,
+          w: it.width || 0
+        });
+      });
+      return Object.keys(rows).map(Number).sort(function(a, b) {
+        return b - a;
+      }).map(function(y) {
+        var line = "", last = null;
+        rows[y].sort(function(a, b) {
+          return a.x - b.x;
+        }).forEach(function(c) {
+          if (last !== null) line += c.x - last > 8 ? "   " : " ";
+          line += c.s;
+          last = c.x + c.w;
+        });
+        return line;
+      }).join("\n");
+    });
+  }
+  function pdfTextLooksUseful(t) {
+    var s = pdfStrip(t).toLowerCase();
+    return s.length > 150 && /\d/.test(s) && /ho\s*va\s*ten|ngay\s*sinh|wbc|\balt\b|creatinin|glucose|hgb/.test(s);
+  }
+  function pdfLoadWorker(onProg) {
+    if (typeof Tesseract === "undefined") return Promise.reject(new Error("Chưa tải được thư viện OCR (Tesseract.js) - kiểm tra mạng/cài lại script"));
+    return Tesseract.createWorker("vie", 1, {
+      langPath: PDF_LANG_PATH,
+      logger: function(m) {
+        if (m && m.status && onProg) onProg(m);
+      }
+    }).then(function(wk) {
+      return wk.setParameters({
+        tessedit_pageseg_mode: "6",
+        preserve_interword_spaces: "1"
+      }).then(function() {
+        return wk;
+      });
+    });
+  }
+  function pdfReadFile(file, onStatus, web) {
+    var lastState = null, isImg = /^image\//.test(file.type || "") || /\.(jpe?g|png|webp|bmp)$/i.test(file.name || ""), texts = [], wk = null;
+    function ocr(cv, label) {
+      pdfPrepCanvas(cv);
+      var p = wk ? Promise.resolve(wk) : (onStatus("Đang tải bộ OCR tiếng Việt (lần đầu hơi lâu)…"), pdfLoadWorker(function(m) {
+        if (m.status === "recognizing text") onStatus("OCR " + label + ": " + Math.round((m.progress || 0) * 100) + "%"); else onStatus("OCR: " + m.status + (m.progress ? " " + Math.round(m.progress * 100) + "%" : ""));
+      }).then(function(w) {
+        wk = w;
+        return w;
+      }));
+      return p.then(function(w) {
+        onStatus("OCR " + label + "…");
+        return w.recognize(cv);
+      }).then(function(r) {
+        return r.data.text || "";
+      });
+    }
+    function done(v) {
+      var fin = wk ? wk.terminate().catch(function() {}) : Promise.resolve();
+      return fin.then(function() {
+        return v;
+      });
+    }
+    function fail(e) {
+      var fin = wk ? wk.terminate().catch(function() {}) : Promise.resolve();
+      return fin.then(function() {
+        throw e;
+      });
+    }
+    var job;
+    if (isImg) {
+      job = createImageBitmap(file).then(function(bm) {
+        var sc = PDF_TARGET_W / bm.width, cv = document.createElement("canvas");
+        cv.width = PDF_TARGET_W;
+        cv.height = Math.round(bm.height * sc);
+        cv.getContext("2d", {
+          willReadFrequently: true
+        }).drawImage(bm, 0, 0, cv.width, cv.height);
+        return ocr(cv, "ảnh").then(function(t) {
+          texts.push({
+            page: 1,
+            text: t,
+            ocr: true
+          });
+        });
+      });
+    } else {
+      if (typeof pdfjsLib === "undefined") return Promise.reject(new Error("Chưa tải được thư viện đọc PDF (pdf.js) - kiểm tra mạng/cài lại script"));
+      try {
+        if (pdfjsLib.GlobalWorkerOptions && !pdfjsLib.GlobalWorkerOptions.workerSrc) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      } catch (e) {}
+      job = file.arrayBuffer().then(function(buf) {
+        return pdfjsLib.getDocument({
+          data: new Uint8Array(buf)
+        }).promise;
+      }).then(function(doc) {
+        var total = Math.min(doc.numPages, PDF_MAX_PAGES), chain = Promise.resolve(), pn;
+        function one(n) {
+          return doc.getPage(n).then(function(page) {
+            onStatus("Đọc PDF trang " + n + "/" + total + "…");
+            return pdfPageTextLayer(page).then(function(t) {
+              if (pdfTextLooksUseful(t)) {
+                texts.push({
+                  page: n,
+                  text: t,
+                  ocr: false
+                });
+                return;
+              }
+              var vp1 = page.getViewport({
+                scale: 1
+              }), vp = page.getViewport({
+                scale: PDF_TARGET_W / vp1.width
+              }), cv = document.createElement("canvas");
+              cv.width = Math.round(vp.width);
+              cv.height = Math.round(vp.height);
+              function free() {
+                cv.width = cv.height = 0;
+              }
+              return page.render({
+                canvasContext: cv.getContext("2d", {
+                  willReadFrequently: true
+                }),
+                viewport: vp
+              }).promise.then(function() {
+                if (!web) return null;
+                var hc = document.createElement("canvas");
+                hc.width = cv.width;
+                hc.height = Math.round(cv.height * .35);
+                hc.getContext("2d", {
+                  willReadFrequently: true
+                }).drawImage(cv, 0, 0, cv.width, hc.height, 0, 0, hc.width, hc.height);
+                return ocr(hc, "đầu trang " + n + "/" + total).then(function(ht) {
+                  hc.width = hc.height = 0;
+                  return ht;
+                });
+              }).then(function(ht) {
+                if (ht != null) {
+                  var hd = pdfParseHeader(ht);
+                  if (hd.name || hd.dob) {
+                    lastState = pdfCompare(web, hd).state;
+                    if (lastState === "bad") {
+                      texts.push({
+                        page: n,
+                        text: ht,
+                        ocr: true,
+                        skipped: true
+                      });
+                      free();
+                      return;
+                    }
+                  } else if (lastState === "bad") {
+                    free();
+                    return;
+                  }
+                }
+                return ocr(cv, "trang " + n + "/" + total).then(function(tx) {
+                  texts.push({
+                    page: n,
+                    text: tx,
+                    ocr: true
+                  });
+                  free();
+                });
+              });
+            });
+          });
+        }
+        for (pn = 1; pn <= total; pn++) (function(k) {
+          chain = chain.then(function() {
+            return one(k);
+          });
+        })(pn);
+        return chain;
+      });
+    }
+    return job.then(function() {
+      return done(texts);
+    }, fail);
+  }
+  function pdfShowReport(title, rows, notes, warn) {
+    var old = document.getElementById("_mtt_pdf_rep");
+    if (old) old.remove();
+    var box = document.createElement("div");
+    box.id = "_mtt_pdf_rep";
+    Object.assign(box.style, {
+      position: "fixed",
+      left: "16px",
+      bottom: "16px",
+      zIndex: "2147483000",
+      background: "#fff",
+      border: "2px solid " + (warn ? "#d97706" : "#0f766e"),
+      borderRadius: "10px",
+      boxShadow: "0 8px 28px rgba(0,0,0,.3)",
+      font: "12px Segoe UI,Arial,sans-serif",
+      color: "#111",
+      maxWidth: "520px",
+      maxHeight: "60vh",
+      overflow: "auto",
+      padding: "10px 12px"
+    });
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    var h = '<div style="display:flex;justify-content:space-between;gap:12px;font-weight:700;font-size:13px;margin-bottom:6px"><span>' + esc(title) + '</span><span id="_mtt_pdf_rep_x" style="cursor:pointer;color:#b91c1c">✕</span></div>';
+    if (rows.length) {
+      h += '<table style="border-collapse:collapse;width:100%"><tr style="background:#f1f5f9"><th style="text-align:left;padding:2px 6px">Chỉ số trong PDF</th><th style="text-align:left;padding:2px 6px">Điền vào web</th></tr>';
+      rows.forEach(function(r) {
+        h += '<tr style="border-top:1px solid #e5e7eb"><td style="padding:2px 6px">' + esc(r.from) + '</td><td style="padding:2px 6px;font-weight:600">' + esc(r.name + ": " + r.to) + "</td></tr>";
+      });
+      h += "</table>";
+    }
+    if (notes.length) h += '<div style="margin-top:6px;color:#b45309"><b>Lưu ý:</b><br>' + notes.map(function(n) {
+      return "• " + esc(n);
+    }).join("<br>") + "</div>";
+    h += '<div style="margin-top:6px;color:#64748b">OCR có thể đọc sai - hãy đối chiếu với phiếu gốc rồi mới Lưu thay đổi.</div>';
+    box.innerHTML = h;
+    document.body.appendChild(box);
+    document.getElementById("_mtt_pdf_rep_x").addEventListener("click", function() {
+      box.remove();
+    });
+  }
+  function pdfGetInput(cls) {
+    var names = [ cls, "DHDL_" + cls ];
+    for (var i = 0; i < names.length; i++) {
+      var it = document.querySelector("." + names[i]), inp = it && it.querySelector("input.dx-texteditor-input");
+      if (inp && !inp.disabled) return inp;
+    }
+    return null;
+  }
+  function pdfApplyFields(fields) {
+    var filled = 0, missing = [];
+    fields.forEach(function(f) {
+      if (f.radio) {
+        var ok = xlsSetNitrit(f.radio);
+        if (ok) filled += 1; else missing.push(f.name);
+        return;
+      }
+      var ok2 = xlsSetInput(f.cls, f.val) || xlsSetInput("DHDL_" + f.cls, f.val);
+      if (ok2) filled += 1; else missing.push(f.name);
+    });
+    setTimeout(function() {
+      var bad = [];
+      fields.forEach(function(f) {
+        if (f.radio) return;
+        var inp = pdfGetInput(f.cls);
+        if (!inp) return;
+        var got = String(inp.value || "").trim();
+        var a = parseFloat(f.val.replace(",", ".")), b = parseFloat(got.replace(",", "."));
+        var same = !isNaN(a) && !isNaN(b) ? Math.abs(a - b) < 1e-9 : got.toLowerCase() === f.val.toLowerCase();
+        if (!same) bad.push(f.name + ": cần " + f.val + " → trang " + (got || "(trống)"));
+      });
+      if (bad.length) showToast("⚠ " + bad.length + " ô không khớp: " + bad.slice(0, 3).join(" | ") + (bad.length > 3 ? " …" : ""), "warn");
+    }, 900);
+    return {
+      filled: filled,
+      missing: missing
+    };
+  }
+  function pdfDescribeCmp(web, pdf) {
+    return "Web: " + (web.name || "?") + " • " + pdfDobStr(web.dob) + " • " + (web.gender === "nam" ? "Nam" : web.gender ? "Nữ" : "?") + "\nPDF: " + (pdf.name || "(không đọc được)") + " • " + pdfDobStr(pdf.dob) + " • " + (pdf.gender === "nam" ? "Nam" : pdf.gender ? "Nữ" : "(không đọc được)");
+  }
+  function pdfProcessTexts(texts, web) {
+    var okPages = [], unkPages = [], badPages = [], lastState = null;
+    texts.sort(function(a, b) {
+      return a.page - b.page;
+    }).forEach(function(p) {
+      var hd = pdfParseHeader(p.text), cmp;
+      if (!hd.name && !hd.dob) {
+        if (lastState === "ok") okPages.push(p); else if (lastState === "unk") unkPages.push(p);
+        return;
+      }
+      cmp = pdfCompare(web, hd);
+      p.hd = hd;
+      p.cmp = cmp;
+      lastState = cmp.state;
+      if (cmp.state === "ok") okPages.push(p); else if (cmp.state === "unk") unkPages.push(p); else badPages.push(p);
+    });
+    return {
+      okPages: okPages,
+      unkPages: unkPages,
+      badPages: badPages
+    };
+  }
+  function pdfFillStart() {
+    if (!xlsPageIsCls()) {
+      showToast("⚠ Chức năng này chỉ dùng ở trang Khám cận lâm sàng", "warn");
+      return;
+    }
+    if (!isScriptEnabled()) {
+      showToast("⚠ Script đang TẮT - bật lại ở menu Thao tác nhanh", "warn");
+      return;
+    }
+    if (!isLicenseValid()) {
+      showLicenseExpiredPopup();
+      return;
+    }
+    var web = pdfGetWebPatient();
+    if (!web.name || !web.dob) {
+      showToast("⚠ Không đọc được Họ tên/Ngày sinh bệnh nhân trên trang - chờ trang tải xong rồi thử lại", "warn");
+      return;
+    }
+    var inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = ".pdf,.png,.jpg,.jpeg,.bmp,.webp,application/pdf,image/png,image/jpeg,image/bmp,image/webp";
+    inp.style.display = "none";
+    inp.addEventListener("change", function() {
+      var f = inp.files && inp.files[0];
+      inp.remove();
+      if (f) pdfRun(f, web);
+    });
+    document.body.appendChild(inp);
+    inp.click();
+  }
+  function pdfRun(file, web) {
+    pdfProg("Đang đọc " + file.name + "…");
+    pdfReadFile(file, pdfProg, web).then(function(texts) {
+      pdfProg(null);
+      if (!texts.length) {
+        showToast("❌ Không đọc được nội dung file", "error");
+        return;
+      }
+      var g = pdfProcessTexts(texts, web), use = g.okPages, warns = [];
+      if (!use.length && g.unkPages.length) {
+        var c = g.unkPages[0].cmp, hd = g.unkPages[0].hd;
+        var msg = "Chưa xác nhận chắc chắn đây là phiếu của bệnh nhân này:\n\n" + pdfDescribeCmp(web, hd || {
+          name: "",
+          dob: null,
+          gender: ""
+        }) + (c && c.notes.length ? "\n(" + c.notes.join("; ") + ")" : "") + "\n\nVẫn điền kết quả vào hồ sơ này?";
+        if (!_pageWin.confirm(msg)) {
+          showToast("⛔ Đã hủy - không điền", "warn");
+          return;
+        }
+        use = g.unkPages;
+      }
+      if (!use.length) {
+        var seen = {}, names = [];
+        g.badPages.forEach(function(p) {
+          var k = p.hd && (p.hd.name + " " + pdfDobStr(p.hd.dob));
+          if (k && !seen[k] && names.length < 5) {
+            seen[k] = 1;
+            names.push(k);
+          }
+        });
+        var shown = g.badPages.length ? g.badPages[0].hd : {
+          name: "",
+          dob: null,
+          gender: ""
+        };
+        showToast("⛔ PDF KHÔNG KHỚP bệnh nhân trên trang - không điền", "error");
+        _pageWin.alert("⛔ THÔNG TIN KHÔNG KHỚP - KHÔNG ĐIỀN\n\n" + pdfDescribeCmp(web, shown) + (g.badPages.length ? "" : "\n\nKhông đọc được phần thông tin hành chính trong file (ảnh mờ/lệch?).") + (names.length > 1 ? "\n\nNgười có trong file: " + names.join("; ") : "") + "\n\nKiểm tra lại file PDF hoặc bệnh nhân đang mở.");
+        return;
+      }
+      if (g.badPages.length) warns.push("Bỏ qua " + g.badPages.length + " trang của người khác trong file");
+      var merged = {};
+      use.forEach(function(p) {
+        var r = pdfParseTests(p.text);
+        Object.keys(r).forEach(function(k) {
+          if (!merged[k]) merged[k] = r[k];
+        });
+      });
+      var built = pdfBuildFields(merged);
+      if (!built.fields.length) {
+        showToast("⚠ Không nhận dạng được chỉ số xét nghiệm nào trong file", "warn");
+        txtShowReport(0, [], built.notes.concat(warns), file.name, true);
+        return;
+      }
+      var filledN = txtApplyAll(built.fields), allNotes = warns.concat(built.notes);
+      if (filledN > 0) spendCredits(filledN);
+      showToast("✅ Đã điền " + filledN + " ô", "success");
+      setTimeout(function() {
+        txtShowReport(filledN, built.fields, allNotes, file.name, true);
+      }, 700);
+    }).catch(function(err) {
+      pdfProg(null);
+      console.error("[Medinet] PDF fill:", err);
+      showToast("❌ " + (err && err.message ? err.message : err), "error");
+    });
+  }
+  // ===== PDF-FILL END =====
+  // ===== TEXT-FILL BEGIN (v14.26: Điền kết quả XN từ text dán vào) =====
+  function txtConvert(text) {
+    var lines = String(text || "").split(/\r?\n/), hasTab = lines.some(function(l) {
+      return l.indexOf("\t") >= 0;
+    }), out = [];
+    lines.forEach(function(l) {
+      if (!l.trim()) return;
+      if (!hasTab) {
+        out.push(l.replace(/^\s*\d+\s*\.\s+/, ""));
+        return;
+      }
+      if (l.indexOf("\t") < 0) return;
+      var c = l.split("\t").map(function(x) {
+        return x.replace(/\s+/g, " ").trim();
+      });
+      if (/^\d+$/.test(c[0])) c.shift();
+      if (c.length < 4) {
+        out.push(c.join(" "));
+        return;
+      }
+      var name = c[0].replace(/^\d+\s*\.\s*/, ""), ref = c[1].replace(/\s*-\s*$/, ""), unit = c[2], val = c[3];
+      if (!/^(\d|<|>|am\s*t|duong|neg|pos|vet|trace|\+)/i.test(pdfStrip(val).trim())) return;
+      out.push(name + " " + val + " " + unit + " " + ref);
+    });
+    return out.join("\n");
+  }
+  function txtFmtExact(x) {
+    return String(Math.round(x * 1e6) / 1e6).replace(".", ",");
+  }
+  function txtReadBack(f) {
+    try {
+      if (f.radio) {
+        var g = xlsFindNitritGroup(), items = g ? g.querySelectorAll(".dx-item.dx-radiobutton") : [], i;
+        for (i = 0; i < items.length; i++) if (xlsNitritIsChecked(items[i])) return items[i].textContent.trim();
+        return "";
+      }
+      var inp = pdfGetInput(f.cls);
+      return inp ? String(inp.value || "").trim() : "";
+    } catch (e) {
+      return "";
+    }
+  }
+  function txtReportRows(fields, readFn) {
+    return fields.map(function(f) {
+      var um = String(f.name).match(/\(([^)]+)\)\s*$/), unit = um ? um[1] : "", name = String(f.name).replace(/\s*\([^)]*\)\s*$/, "");
+      var got = f.applied ? readFn(f) : "", want = f.radio ? f.to : f.val, bad = false, note = "", shown;
+      var gn = parseFloat(String(got).replace(",", ".")), numeric = typeof f.exact === "number" && !isNaN(f.exact);
+      if (!f.applied) {
+        bad = true;
+        shown = "(không thấy ô trên trang)";
+      } else if (numeric) {
+        if (isNaN(gn)) {
+          bad = true;
+          shown = got ? got : "(trống)";
+        } else {
+          shown = got + (unit ? " " + unit : "");
+          if (Math.abs(f.exact - gn) > 1e-9) {
+            bad = true;
+            note = "làm tròn - chính xác " + txtFmtExact(f.exact) + (unit ? " " + unit : "");
+          }
+        }
+      } else {
+        shown = got ? got : "(trống)";
+        if (String(got).toLowerCase() !== String(want).toLowerCase()) {
+          bad = true;
+          note = "cần " + want;
+        }
+      }
+      return {
+        name: name,
+        src: f.src || f.from,
+        shown: shown,
+        bad: bad,
+        note: note
+      };
+    });
+  }
+  function txtApplyAll(fields) {
+    var filled = 0;
+    fields.forEach(function(f) {
+      var ok = f.radio ? xlsSetNitrit(f.radio) : xlsSetInput(f.cls, f.val) || xlsSetInput("DHDL_" + f.cls, f.val);
+      f.applied = !!ok;
+      if (ok) filled++;
+    });
+    return filled;
+  }
+  function txtShowReport(filled, fields, notes, srcLabel, ocr) {
+    var ID = "_mtt_pdf_rep", old = document.getElementById(ID);
+    if (old) old.remove();
+    var rows = txtReportRows(fields, txtReadBack), nbad = rows.filter(function(r) {
+      return r.bad;
+    }).length;
+    var box = document.createElement("div");
+    box.id = ID;
+    Object.assign(box.style, {
+      position: "fixed",
+      left: "16px",
+      bottom: "16px",
+      zIndex: "2147483000",
+      background: "#fff",
+      border: "2px solid " + (nbad ? "#d97706" : "#0f766e"),
+      borderRadius: "10px",
+      boxShadow: "0 8px 28px rgba(0,0,0,.3)",
+      font: "12px Segoe UI,Arial,sans-serif",
+      color: "#111",
+      maxWidth: "640px",
+      maxHeight: "60vh",
+      overflow: "auto",
+      padding: "10px 12px"
+    });
+    function esc(x) {
+      return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    var h = '<div style="display:flex;justify-content:space-between;gap:12px;font-weight:700;font-size:13px;margin-bottom:6px"><span>Đã điền ' + filled + " ô từ " + esc(srcLabel) + "</span>" + '<span id="_mtt_pdf_rep_x" style="cursor:pointer;color:#b91c1c">✕</span></div>';
+    if (rows.length) {
+      h += '<table style="border-collapse:collapse;width:100%"><tr style="background:#f1f5f9"><th style="text-align:left;padding:2px 6px">Chỉ số</th><th style="text-align:left;padding:2px 6px">Kết quả trong text/PDF</th><th style="text-align:left;padding:2px 6px">Đã điền vào web</th></tr>';
+      rows.forEach(function(r) {
+        var st = r.bad ? "color:#dc2626;font-weight:700;" : "";
+        h += '<tr style="border-top:1px solid #e5e7eb;' + st + '"><td style="padding:2px 6px">' + esc(r.name) + '</td><td style="padding:2px 6px">' + esc(r.src) + '</td><td style="padding:2px 6px;font-weight:600">' + esc(r.shown) + (r.note ? " (" + esc(r.note) + ")" : "") + "</td></tr>";
+      });
+      h += "</table>";
+    }
+    if (nbad) h += '<div style="margin-top:6px;color:#dc2626;font-weight:700">Dòng đỏ: giá trị trên web khác kết quả gốc (thường do web giới hạn số thập phân nên bị làm tròn).</div>';
+    if (notes.length) h += '<div style="margin-top:6px;color:#b45309"><b>Lưu ý:</b><br>' + notes.map(function(n) {
+      return "• " + esc(n);
+    }).join("<br>") + "</div>";
+    h += '<div style="margin-top:6px;color:#64748b">' + (ocr ? "OCR có thể đọc sai - " : "") + "hãy đối chiếu với phiếu gốc rồi mới Lưu thay đổi. Bấm ra ngoài bảng để đóng.</div>";
+    box.innerHTML = h;
+    document.body.appendChild(box);
+    function close() {
+      box.remove();
+      document.removeEventListener("mousedown", onOut, true);
+      document.removeEventListener("keydown", onKey, true);
+    }
+    function onOut(e) {
+      if (!box.contains(e.target)) close();
+    }
+    function onKey(e) {
+      if (e.key === "Escape") close();
+    }
+    document.getElementById("_mtt_pdf_rep_x").addEventListener("click", close);
+    setTimeout(function() {
+      document.addEventListener("mousedown", onOut, true);
+      document.addEventListener("keydown", onKey, true);
+    }, 300);
+  }
+  function txtFillRun(raw) {
+    var built = pdfBuildFields(pdfParseTests(txtConvert(raw)));
+    if (!built.fields.length) {
+      showToast("⚠ Không nhận dạng được chỉ số xét nghiệm nào trong text", "warn");
+      return;
+    }
+    var filled = txtApplyAll(built.fields);
+    if (filled > 0) spendCredits(filled);
+    showToast("✅ Đã điền " + filled + " ô", "success");
+    setTimeout(function() {
+      txtShowReport(filled, built.fields, built.notes, "text dán vào", false);
+    }, 700);
+  }
+  function txtFillStart() {
+    if (!xlsPageIsCls()) {
+      showToast("⚠ Chức năng này chỉ dùng ở trang Khám cận lâm sàng", "warn");
+      return;
+    }
+    if (!isScriptEnabled()) {
+      showToast("⚠ Script đang TẮT - bật lại ở menu Thao tác nhanh", "warn");
+      return;
+    }
+    if (!isLicenseValid()) {
+      showLicenseExpiredPopup();
+      return;
+    }
+    var ID = "_mtt_txt_modal", old = document.getElementById(ID);
+    if (old) old.remove();
+    var ov = document.createElement("div");
+    ov.id = ID;
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2147483200;display:flex;align-items:center;justify-content:center;";
+    ov.innerHTML = '<div style="background:#fff;border-radius:10px;padding:16px;width:640px;max-width:94vw;font:13px Segoe UI,Arial,sans-serif;color:#111;box-shadow:0 10px 40px rgba(0,0,0,.4)">' + '<div style="font-weight:700;font-size:15px;margin-bottom:6px">Điền kết quả XN dạng Text</div>' + '<div style="color:#64748b;margin-bottom:8px">Dán text đã copy bằng nút "Copy kết quả dạng Text" (hoặc text từ phiếu XN). Script không đối chiếu được bệnh nhân với text dán vào - hãy chắc đúng người trước khi điền.</div>' + '<textarea id="_mtt_txt_ta" style="width:100%;height:280px;font:12px Consolas,monospace;padding:8px;border:1px solid #94a3b8;border-radius:6px;box-sizing:border-box" placeholder="Dán kết quả xét nghiệm vào đây (Ctrl+V)"></textarea>' + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button id="_mtt_txt_no" style="padding:7px 16px;border:1px solid #94a3b8;border-radius:6px;background:#fff;cursor:pointer">Hủy</button><button id="_mtt_txt_ok" style="padding:7px 18px;border:0;border-radius:6px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer">OK - Điền</button></div></div>';
+    document.body.appendChild(ov);
+    var ta = document.getElementById("_mtt_txt_ta");
+    ta.focus();
+    document.getElementById("_mtt_txt_no").addEventListener("click", function() {
+      ov.remove();
+    });
+    document.getElementById("_mtt_txt_ok").addEventListener("click", function() {
+      var v = ta.value;
+      if (!v.trim()) {
+        showToast("⚠ Chưa dán text", "warn");
+        return;
+      }
+      ov.remove();
+      try {
+        txtFillRun(v);
+      } catch (err) {
+        console.error("[Medinet] text fill:", err);
+        showToast("❌ " + (err && err.message ? err.message : err), "error");
+      }
+    });
+  }
+  // ===== TEXT-FILL END =====
   var CONTEXT_MENU_ID = "_mtt_context_menu";
   var CONTEXT_ACTIONS = [ {
     emoji: "🔄",
@@ -8416,9 +8504,10 @@
     injectStyle();
     var menu = document.createElement("div");
     menu.id = CONTEXT_MENU_ID;
-    CONTEXT_ACTIONS.forEach(function(action) {
+    CONTEXT_ACTIONS.forEach(function(action, cidx) {
       var item = document.createElement("button");
       item.className = "_mtt_item";
+      item.dataset.ctxIdx = cidx;
       item.style.borderColor = action.color;
       item.style.color = action.color;
       item.innerHTML = '<span style="font-size:15px">' + action.emoji + "</span><span>" + action.label + "</span>";
@@ -8435,6 +8524,10 @@
   }
   function openContextMenu(x, y) {
     var menu = getOrBuildContextMenu();
+    menu.querySelectorAll("[data-ctx-idx]").forEach(function(it) {
+      var a = CONTEXT_ACTIONS[+it.dataset.ctxIdx];
+      it.style.display = a && a.show && !a.show() ? "none" : "";
+    });
     var menuW = 275;
     var left = x;
     var top = y;
