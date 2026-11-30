@@ -5230,7 +5230,7 @@
     }
   }, {
     emoji: "📋",
-    label: "Điền kết quả XN dạng Text",
+    label: "Điền kết quả CLS dạng Text",
     tier: "lite",
     color: "#0f766e",
     hoverColor: "#115e59",
@@ -7382,7 +7382,7 @@
     });
   }
   // ===== PDF-FILL END =====
-  // ===== TEXT-FILL BEGIN (v14.26: Điền kết quả XN từ text dán vào) =====
+  // ===== TEXT-FILL BEGIN (v14.26: Điền kết quả CLS từ text dán vào) =====
   function txtConvert(text) {
     var lines = String(text || "").split(/\r?\n/), hasTab = lines.some(function(l) {
       return l.indexOf("\t") >= 0;
@@ -7559,7 +7559,7 @@
     var ov = document.createElement("div");
     ov.id = ID;
     ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2147483200;display:flex;align-items:center;justify-content:center;";
-    ov.innerHTML = '<div style="background:#fff;border-radius:10px;padding:16px;width:640px;max-width:94vw;font:13px Segoe UI,Arial,sans-serif;color:#111;box-shadow:0 10px 40px rgba(0,0,0,.4)">' + '<div style="font-weight:700;font-size:15px;margin-bottom:6px">Điền kết quả XN dạng Text</div>' + '<div style="color:#64748b;margin-bottom:8px">Dán text đã copy bằng nút "Copy kết quả dạng Text" (hoặc text từ phiếu XN). Script không đối chiếu được bệnh nhân với text dán vào - hãy chắc đúng người trước khi điền.</div>' + '<textarea id="_mtt_txt_ta" style="width:100%;height:280px;font:12px Consolas,monospace;padding:8px;border:1px solid #94a3b8;border-radius:6px;box-sizing:border-box" placeholder="Dán kết quả xét nghiệm vào đây (Ctrl+V)"></textarea>' + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button id="_mtt_txt_no" style="padding:7px 16px;border:1px solid #94a3b8;border-radius:6px;background:#fff;cursor:pointer">Hủy</button><button id="_mtt_txt_ok" style="padding:7px 18px;border:0;border-radius:6px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer">OK - Điền</button></div></div>';
+    ov.innerHTML = '<div style="background:#fff;border-radius:10px;padding:16px;width:640px;max-width:94vw;font:13px Segoe UI,Arial,sans-serif;color:#111;box-shadow:0 10px 40px rgba(0,0,0,.4)">' + '<div style="font-weight:700;font-size:15px;margin-bottom:6px">Điền kết quả CLS dạng Text</div>' + '<div style="color:#64748b;margin-bottom:8px">Dán text đã copy bằng nút "Copy kết quả dạng Text" (hoặc text từ phiếu XN). Script không đối chiếu được bệnh nhân với text dán vào - hãy chắc đúng người trước khi điền.</div>' + '<textarea id="_mtt_txt_ta" style="width:100%;height:280px;font:12px Consolas,monospace;padding:8px;border:1px solid #94a3b8;border-radius:6px;box-sizing:border-box" placeholder="Dán kết quả xét nghiệm vào đây (Ctrl+V)"></textarea>' + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button id="_mtt_txt_no" style="padding:7px 16px;border:1px solid #94a3b8;border-radius:6px;background:#fff;cursor:pointer">Hủy</button><button id="_mtt_txt_ok" style="padding:7px 18px;border:0;border-radius:6px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer">OK - Điền</button></div></div>';
     document.body.appendChild(ov);
     var ta = document.getElementById("_mtt_txt_ta");
     ta.focus();
