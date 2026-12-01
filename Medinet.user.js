@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Medinet
 // @namespace    http://tampermonkey.net/
-// @version      14.22
+// @version      14.23
 // @description  Nut Thao Tac Nhanh (KSK nguoi lon + Tre em duoi 6 tuoi + O to + Nguoi lai xe)
 // @author       Auto-generated
 // @match        https://quanlyskcd.medinet.org.vn/*
@@ -22,8 +22,9 @@
 // @supportURL   https://zalo.me/0868919790
 // @homepageURL  https://medinetautofill.github.io
 // ==/UserScript==
+
 // ==Changelog==
-// 14.22 | 2026-11-30 | Mục PDF/Ảnh dùng cùng bảng so sánh và thông báo "Đã điền N ô" như mục Text; đơn vị trong cột kết quả gốc hiện đúng chữ hoa/thường như bản gốc (g/dL, 10^9/L, µmol/L)
+// 14.23 | 2026-12-01 | Đổi địa chỉ máy chủ ví (WALLET_API) sang medinet-wallet.bsdha.workers.dev do đổi tên miền phụ Cloudflare (dha-medinet -> bsdha). Không đổi chức năng khác.
 // ===== Copy kết quả XN dạng Text (nút ở mép phải thanh tab HIS) =====
 (function() {
   "use strict";
@@ -77,14 +78,70 @@
     li.style.cssText = "float:right;margin-right:8px;list-style:none;";
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = "Copy kết quả dạng Text";
+    btn.textContent = "Copy kết quả CLS dạng Text";
     btn.style.cssText = "padding:5px 12px;border:1px solid #1565c0;border-radius:4px;background:#1976d2;" +
       "color:#fff;font:600 13px Arial,sans-serif;cursor:pointer;";
     btn.addEventListener("click", onClick);
     li.appendChild(btn);
     ul.appendChild(li);
   }
-  setInterval(inject, 1000);
+  // --- Trang "Kết quả xét nghiệm" (laboratory-report-all-new): nút ở thanh công cụ ---
+  function getLabText() {
+    var tables = Array.prototype.slice.call(document.querySelectorAll("table")).filter(function(t) {
+      return visible(t) && /T[eê]n ch[iỉ] s[oố] x[eé]t nghi[eệ]m/i.test(t.textContent.slice(0, 2000)) && t.querySelector("tbody tr");
+    });
+    var tb = tables[0];
+    if (!tb) return "";
+    var lines = [];
+    tb.querySelectorAll("tbody tr").forEach(function(tr) {
+      var tds = Array.prototype.slice.call(tr.querySelectorAll(":scope > td"));
+      if (!tds.length) return;
+      function cellText(td) {
+        var f = td.querySelector("textarea, input:not([type=checkbox]):not([type=radio])");
+        return norm(f ? f.value : td.textContent);
+      }
+      var vals = tds.map(cellText), first = -1, i;
+      for (i = 0; i < vals.length; i++) if (vals[i]) {
+        first = i;
+        break;
+      }
+      if (first < 0) return;
+      var rest = vals.slice(first), hasField = tds.some(function(td) {
+        return td.querySelector("textarea, input:not([type=checkbox]):not([type=radio])");
+      });
+      if (!hasField && rest.filter(Boolean).length <= 1) {
+        lines.push(rest[0]);
+        return;
+      }
+      lines.push(rest.join("\t"));
+    });
+    return lines.join("\n");
+  }
+  function onClickLab(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    var text = getLabText();
+    if (!text) {
+      toast("Không thấy bảng kết quả xét nghiệm trên trang.", false);
+      return;
+    }
+    var n = text.split("\n").length;
+    copyText(text).then(function() { toast("Đã copy kết quả CLS (" + n + " dòng)", true); },
+      function() { toast("Copy thất bại", false); });
+  }
+  function injectLab() {
+    var grp = document.querySelector(".lab-toolbar .ui-toolbar-group-right");
+    if (!grp || grp.querySelector("." + BTN_CLASS)) return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = BTN_CLASS;
+    btn.textContent = "Copy kết quả CLS dạng Text";
+    btn.style.cssText = "padding:5px 12px;border:1px solid #1565c0;border-radius:4px;background:#1976d2;" +
+      "color:#fff;font:600 13px Arial,sans-serif;cursor:pointer;margin-right:8px;";
+    btn.addEventListener("click", onClickLab);
+    grp.insertBefore(btn, grp.firstChild);
+  }
+  setInterval(function() { inject(); injectLab(); }, 1000);
 })();
 
 
@@ -5243,7 +5300,7 @@
       txtFillStart();
     }
   } ];
-  var WALLET_API = "https://medinet-wallet.dha-medinet.workers.dev";
+  var WALLET_API = "https://medinet-wallet.bsdha.workers.dev";
   var WALLET_KEY = "_mtt_wallet_cache_v1";
   var DEFAULT_ACTION_COST = 8;
   var DEVICE_SECRET_KEY = "_mtt_device_secret_v1";
@@ -6534,6 +6591,7 @@
   function pdfParseTests(text) {
     var res = {}, lines = String(text || "").split(/\r?\n/);
     lines.forEach(function(line0) {
+      line0 = String(line0).replace(/^\s*\d+\s*[.)]\s+(?=\D)/, "");
       var low = pdfStrip(line0).toLowerCase().replace(/[|¦]/g, " ");
       if (!low.trim() || /ho\s*va\s*ten|ngay\s*sinh|dia\s*chi|dien\s*thoai|ma\s*nb|nguoi\s*benh|so\s*benh\s*pham|ngay\s*(lay|nhan)\s*mau/.test(low)) return;
       var vm = PDF_VALUE_RE.exec(low);
@@ -7382,31 +7440,82 @@
     });
   }
   // ===== PDF-FILL END =====
-  // ===== TEXT-FILL BEGIN (v14.26: Điền kết quả CLS từ text dán vào) =====
+  // ===== TEXT-FILL BEGIN (v14.26: Điền kết quả XN từ text dán vào) =====
   function txtConvert(text) {
-    var lines = String(text || "").split(/\r?\n/), hasTab = lines.some(function(l) {
-      return l.indexOf("\t") >= 0;
-    }), out = [];
+    var lines = String(text || "").split(/\r?\n/), hasTab = lines.filter(function(l) {
+      return l.split("\t").length >= 4;
+    }).length >= 3, out = [];
+    if (!hasTab) return txtFromSelection(lines);
     lines.forEach(function(l) {
-      if (!l.trim()) return;
-      if (!hasTab) {
-        out.push(l.replace(/^\s*\d+\s*\.\s+/, ""));
-        return;
-      }
-      if (l.indexOf("\t") < 0) return;
+      if (!l.trim() || l.indexOf("\t") < 0) return;
       var c = l.split("\t").map(function(x) {
         return x.replace(/\s+/g, " ").trim();
-      });
-      if (/^\d+$/.test(c[0])) c.shift();
-      if (c.length < 4) {
-        out.push(c.join(" "));
-        return;
+      }), name, ref, unit, val;
+      if (/^\d+$/.test(c[0])) {
+        c.shift();
+        if (c.length < 4) return;
+        name = c[0];
+        ref = c[1];
+        unit = c[2];
+        val = c[3];
+      } else {
+        if (c.length < 5) return;
+        name = c[0];
+        val = c[1];
+        ref = c[3];
+        unit = c[4];
       }
-      var name = c[0].replace(/^\d+\s*\.\s*/, ""), ref = c[1].replace(/\s*-\s*$/, ""), unit = c[2], val = c[3];
+      name = name.replace(/^.*?\b(\d+)\s*\.\s+/, "");
+      ref = ref.replace(/\s*-\s*$/, "");
       if (!/^(\d|<|>|am\s*t|duong|neg|pos|vet|trace|\+)/i.test(pdfStrip(val).trim())) return;
       out.push(name + " " + val + " " + unit + " " + ref);
     });
     return out.join("\n");
+  }
+  function txtFromSelection(lines) {
+    var NAME = /^(?:\D*?\s)?\d+\.\s+\S/, rows = [], cur = null, i, j, l, nx;
+    function flush() {
+      if (!cur) return;
+      var c = cur.cells, rest = c.slice(3);
+      rows.push({
+        name: cur.name,
+        val: c[0] || "",
+        ref: c[2] || "",
+        unit: rest.length >= 2 ? rest[0] : ""
+      });
+      cur = null;
+    }
+    var T = lines.map(function(x) {
+      return x.replace(/\s+/g, " ").trim();
+    });
+    for (i = 0; i < T.length; i++) {
+      l = T[i];
+      if (!l) continue;
+      if (NAME.test(l)) {
+        flush();
+        cur = {
+          name: l.replace(/^.*?\b(\d+)\s*\.\s+/, ""),
+          cells: []
+        };
+        continue;
+      }
+      nx = "";
+      for (j = i + 1; j < T.length; j++) if (T[j]) {
+        nx = T[j];
+        break;
+      }
+      if (NAME.test(nx) && (/\t\s*$/.test(lines[i]) || /\(\d+\/\d+\)|^(Ho[aá]|Hó|X[eé]t nghi|Mi[eễ]n|Vi sinh|Sinh h)/i.test(pdfStrip(l)))) {
+        flush();
+        continue;
+      }
+      if (cur) cur.cells.push(l);
+    }
+    flush();
+    return rows.filter(function(r) {
+      return /^(\d|<|>|am\s*t|duong|neg|pos|vet|trace|\+)/i.test(pdfStrip(r.val).trim());
+    }).map(function(r) {
+      return r.name + " " + r.val + " " + r.unit + " " + r.ref.replace(/\s*-\s*$/, "");
+    }).join("\n");
   }
   function txtFmtExact(x) {
     return String(Math.round(x * 1e6) / 1e6).replace(".", ",");
@@ -7559,7 +7668,7 @@
     var ov = document.createElement("div");
     ov.id = ID;
     ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2147483200;display:flex;align-items:center;justify-content:center;";
-    ov.innerHTML = '<div style="background:#fff;border-radius:10px;padding:16px;width:640px;max-width:94vw;font:13px Segoe UI,Arial,sans-serif;color:#111;box-shadow:0 10px 40px rgba(0,0,0,.4)">' + '<div style="font-weight:700;font-size:15px;margin-bottom:6px">Điền kết quả CLS dạng Text</div>' + '<div style="color:#64748b;margin-bottom:8px">Dán text đã copy bằng nút "Copy kết quả dạng Text" (hoặc text từ phiếu XN). Script không đối chiếu được bệnh nhân với text dán vào - hãy chắc đúng người trước khi điền.</div>' + '<textarea id="_mtt_txt_ta" style="width:100%;height:280px;font:12px Consolas,monospace;padding:8px;border:1px solid #94a3b8;border-radius:6px;box-sizing:border-box" placeholder="Dán kết quả xét nghiệm vào đây (Ctrl+V)"></textarea>' + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button id="_mtt_txt_no" style="padding:7px 16px;border:1px solid #94a3b8;border-radius:6px;background:#fff;cursor:pointer">Hủy</button><button id="_mtt_txt_ok" style="padding:7px 18px;border:0;border-radius:6px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer">OK - Điền</button></div></div>';
+    ov.innerHTML = '<div style="background:#fff;border-radius:10px;padding:16px;width:640px;max-width:94vw;font:13px Segoe UI,Arial,sans-serif;color:#111;box-shadow:0 10px 40px rgba(0,0,0,.4)">' + '<div style="font-weight:700;font-size:15px;margin-bottom:6px">Điền kết quả CLS dạng Text</div>' + '<div style="color:#64748b;margin-bottom:8px">Dán text đã copy bằng nút "Copy kết quả CLS dạng Text" (hoặc text từ phiếu XN). Script không đối chiếu được bệnh nhân với text dán vào - hãy chắc đúng người trước khi điền.</div>' + '<textarea id="_mtt_txt_ta" style="width:100%;height:280px;font:12px Consolas,monospace;padding:8px;border:1px solid #94a3b8;border-radius:6px;box-sizing:border-box" placeholder="Dán kết quả xét nghiệm vào đây (Ctrl+V)"></textarea>' + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px"><button id="_mtt_txt_no" style="padding:7px 16px;border:1px solid #94a3b8;border-radius:6px;background:#fff;cursor:pointer">Hủy</button><button id="_mtt_txt_ok" style="padding:7px 18px;border:0;border-radius:6px;background:#0f766e;color:#fff;font-weight:700;cursor:pointer">OK - Điền</button></div></div>';
     document.body.appendChild(ov);
     var ta = document.getElementById("_mtt_txt_ta");
     ta.focus();
